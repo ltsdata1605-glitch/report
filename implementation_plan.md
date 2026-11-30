@@ -9622,6 +9622,20 @@ thì đổi `indigo-*` → `sky-*` rồi hạ baseline.
 4. Truyền `hourConfig` vào generator xác định và tính giờ dự kiến theo độ dài vòng xoay.
 5. Ghi nhận thiếu cơ cấu Kho bằng cảnh báo rõ ràng thay vì âm thầm coi fallback là đạt.
 
+## Kết quả audit tiếp theo (2026-11-30)
+- Đã xác minh lần trước mới chỉ kiểm tra `dailyRequirements` sau khi sinh lịch; thay đổi ô “Yêu cầu” vẫn không làm thuật toán phân bổ khác đi.
+- Đã xác minh nút tạo lịch toàn bộ bị khóa do truyền predicate cũ cho bộ phận `all`.
+- Đã xác minh cảnh báo thiếu người bị stale sau sửa tay/đổi yêu cầu; cần tính dẫn xuất từ state hiện tại.
+- Đã xác minh hậu xử lý GH và tăng ca cuối tuần có thể ghi ca vào thời điểm nhân viên đã báo bận.
+- Đã xác minh chọn Kho thứ 2/5 cần giữ tiêu chí cân bằng giờ trước khi áp cơ cấu giới tính.
+
+## Phạm vi triển khai tiếp theo
+1. Đưa `dailyRequirements` vào pipeline sinh lịch bằng một bước repair ca nền trước khi gán vai trò đặc biệt; nếu không đủ ứng viên vẫn trả cảnh báo thiếu.
+2. Giữ rõ mô hình hiện tại là một bản yêu cầu dùng chung theo phạm vi đang sinh; không giả vờ hỗ trợ yêu cầu riêng bộ phận cho đến khi có migration đầy đủ.
+3. Tính coverage issues dẫn xuất từ `staffList`, yêu cầu, cấu hình và bộ phận hiện tại để cảnh báo tự cập nhật sau mọi chỉnh sửa.
+4. Không cho bước hậu xử lý phá lịch bận; sửa callback tạo ca GH kế tiếp và tăng ca cuối tuần.
+5. Sửa các lỗi tích hợp đã xác minh: predicate `all`, dependency `hourConfig`, transaction validate mẫu ca, cache yêu cầu theo siêu thị.
+
 ## Kiểm tra bắt buộc
 - Unit test cho phạm vi thống kê, normalize rules, hai cơ cấu Kho, validator/generator ca xoay.
 - `npm run check` và E2E Phân Ca liên quan; nếu môi trường không có dữ liệu đăng nhập, báo rõ phần UI chưa thể xác minh.

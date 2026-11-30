@@ -1205,8 +1205,13 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
             if (currentDay && currentDay.role.includes('(GH)')) {
                 const nextDay = staff.schedule[d + 1];
                 if (nextDay && nextDay.role !== 'OFF' && !nextDay.role.includes('(')) {
+                    const busyStatus = busySchedule[staff.id]?.[d + 1];
+                    if (busyStatus === 'off') continue;
                     const hasMorning = /[123]/.test(nextDay.shift);
                     const forcedShift = hasMorning ? '56' : '456';
+                    const conflictsMorning = busyStatus === 'morning' && /[123]/.test(forcedShift);
+                    const conflictsAfternoon = busyStatus === 'afternoon' && /[456]/.test(forcedShift);
+                    if (conflictsMorning || conflictsAfternoon) continue;
                     staff.schedule[d + 1] = {
                         shift: forcedShift,
                         role: forcedShift
@@ -1226,24 +1231,27 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
 
                 const isSatSun = isWeekendDay(d);
 
+                const busyStatus = busySchedule[staff.id]?.[d];
+                const canAddSlot = (slot: string) => busyStatus !== 'off'
+                    && !(busyStatus === 'morning' && /[123]/.test(slot))
+                    && !(busyStatus === 'afternoon' && /[456]/.test(slot));
+
                 // 1. Overtime Ca 2,5 on Sat, Sun (T7-CN)
                 if (config.autoAddWeekendShifts && isSatSun) {
-                    if (!newShift.includes('2')) {
+                    if (!newShift.includes('2') && canAddSlot('2')) {
                         newShift += '2';
                         added += '2';
                     }
-                    if (!newShift.includes('5')) {
+                    if (!newShift.includes('5') && canAddSlot('5')) {
                         newShift += '5';
                         added += '5';
                     }
                 }
 
                 // 2. Overtime Ca 1 on Sat, Sun (T7-CN)
-                if (config.autoAddWeekendShift1 && isSatSun) {
-                    if (!newShift.includes('1')) {
-                        newShift += '1';
-                        added += '1';
-                    }
+                if (config.autoAddWeekendShift1 && isSatSun && !newShift.includes('1') && canAddSlot('1')) {
+                    newShift += '1';
+                    added += '1';
                 }
 
                 if (added) {

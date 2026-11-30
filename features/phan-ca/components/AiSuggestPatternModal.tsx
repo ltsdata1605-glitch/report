@@ -314,7 +314,7 @@ Hãy trả về kết quả dưới dạng JSON với định dạng sau:
 
         setSuggestion(result);
         setFeasibilityWarnings(checkFeasibility(result));
-    }, [numNam, numNu, commonShifts, slotRequirements, maxHours, checkFeasibility]);
+    }, [numNam, numNu, commonShifts, slotRequirements, maxHours, hourConfig, checkFeasibility]);
 
     const renderSpecialShiftConfig = (role: SpecialShiftRole, title: string) => (
         <div className="p-3 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">

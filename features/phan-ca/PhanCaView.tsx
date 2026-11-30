@@ -46,8 +46,7 @@ import {
   MonthlyStats,
   ScheduleConfig,
   StaffInitialData,
-  SbhGenderBoost,
-  ScheduleCoverageIssue
+  SbhGenderBoost
 } from './types';
 import { createFullSchedule, lichKhopSoNgay } from './services/scheduleService';
 import { abbreviateVietnameseName } from './utils/stringUtils';
@@ -113,7 +112,7 @@ const App: React.FC = () => {
   };
   const closeConfirm = () => setConfirmDialog(prev => ({ ...prev, isOpen: false }));
   const [balancingFeedback, setBalancingFeedback] = useState<BalancingFeedback | null>(null);
-  const [coverageIssues, setCoverageIssues] = useState<ScheduleCoverageIssue[]>([]);
+
   const [editingRuleKey, setEditingRuleKey] = useState<'kho' | 'tn' | 'gh' | null>(null);
   const [editingCellInfo, setEditingCellInfo] = useState<EditShiftModalInfo | null>(null);
   const [employeeToDelete, setEmployeeToDelete] = useState<string | null>(null);
@@ -197,7 +196,7 @@ const App: React.FC = () => {
             nusToSchedule = currentNus.filter(n => n.department === targetDepartment);
         }
         if (namsToSchedule.length === 0 && nusToSchedule.length === 0) return;
-        const { staffList: newStaffListForDept, targets: newTargets } = createFullSchedule({ config, nams: namsToSchedule, nus: nusToSchedule, rules: effectiveRules, departmentPatterns: effectivePatterns, busySchedule: effectiveBusySchedule, previousMonthStats });
+        const { staffList: newStaffListForDept, targets: newTargets } = createFullSchedule({ config, nams: namsToSchedule, nus: nusToSchedule, rules: effectiveRules, departmentPatterns: effectivePatterns, dailyRequirements, busySchedule: effectiveBusySchedule, previousMonthStats });
         const refinedStaffListForDept = autoRefineSchedule(newStaffListForDept, config, newTargets, effectiveBusySchedule);
         let finalStaffList;
         if (targetDepartment && staffList.length > 0) {
@@ -207,11 +206,6 @@ const App: React.FC = () => {
             finalStaffList = refinedStaffListForDept;
         }
         setStaffList(finalStaffList); setTargets(newTargets); setStatsDay(1);
-        const issues = findCoverageIssues(finalStaffList, config, dailyRequirements, targetDepartment ?? 'all');
-        setCoverageIssues(issues);
-        if (issues.length > 0) {
-          showToast(`Lịch còn thiếu ${issues.length} ô nhân sự theo yêu cầu; hãy xem lại mẫu ca hoặc số người khả dụng.`, 'info');
-        }
         if (!targetDepartment) { setScheduleHistory([]); setUnresolvedConflicts([]); }
         setOnboardingStep(0);
         const currentStatsToSave: MonthlyStats = {};
@@ -456,6 +450,10 @@ const App: React.FC = () => {
     startDay,
     duration
   }), [year, month, startDay, duration]);
+  const coverageIssues = useMemo(
+    () => findCoverageIssues(staffList, scheduleConfig, dailyRequirements, departmentFilter),
+    [staffList, scheduleConfig, dailyRequirements, departmentFilter],
+  );
   const handleEditRule = useCallback((k: 'kho' | 'tn' | 'gh') => {
     setEditingRuleKey(k);
     setEditRulesModalOpen(true);
@@ -640,7 +638,7 @@ const App: React.FC = () => {
             monthYear={monthYear} setMonthYear={setMonthYear} startDay={startDay} setStartDay={setStartDay} duration={duration} setDuration={setDuration}
             onGenerate={handleGenerateClick} departments={uniqueDepartments} departmentFilter={departmentFilter} setDepartmentFilter={setDepartmentFilter}
             supermarkets={supermarkets} currentSupermarket={currentSupermarket} setSupermarket={handleSupermarketChange} onboardingStep={onboardingStep}
-            hasStaff={hasStaff} hasPatternsForCurrentDept={!!departmentPatterns[departmentFilter]} onDateControlClick={handleDateControlClick}
+            hasStaff={hasStaff} hasPatternsForCurrentDept={hasPatternsForCurrentDept} onDateControlClick={handleDateControlClick}
           />
         </SectionCard>
         <SectionCard ref={exportContainerRef} className={isIndividualExport ? 'max-w-5xl mx-auto' : ''}>
@@ -777,6 +775,7 @@ const App: React.FC = () => {
         nams={nams}
         nus={nus}
         rules={rules}
+        departmentRequirementsKey={getKey('departmentPatternRequirements')}
       />}
       {isImportModalOpen && <ImportStaffModal staffList={importedStaff} onClose={() => setImportModalOpen(false)} onConfirm={handleConfirmImport} existingSupermarkets={supermarkets} />}
       {isEditShiftModalOpen && editingCellInfo && <EditShiftModal info={editingCellInfo} onClose={() => setEditShiftModalOpen(false)} onSave={handleSaveShift} onFindSolution={() => null} onConfirmReplacement={() => {}} onConfirmDaySwap={() => {}} onFindSolutionForDemotion={() => null} onConfirmSwapAndChange={() => {}} rules={rules} allStaff={staffList} dailyRequirements={dailyRequirements} busySchedule={busySchedule} onConfirmCutShift={()=>{}} onConfirmNormalSwap={handleSwapShifts} onConfirmCutAndSwap={()=>{}} onConfirmMultipleChanges={(a) => {

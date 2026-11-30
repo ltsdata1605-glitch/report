@@ -26,6 +26,7 @@ interface EditPatternModalProps {
   nams: StaffInitialData[];
   nus: StaffInitialData[];
   rules: SchedulingRules;
+  departmentRequirementsKey: string;
 }
 
 interface PreviewStats {
@@ -34,7 +35,7 @@ interface PreviewStats {
 }
 
 
-const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, allDepartments, onClose, onSave, staffCountByDept, dailyRequirements, onRequirementsUpdate, shiftDefinitions, onShiftDefinitionsUpdate, nams, nus, rules }) => {
+const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, allDepartments, onClose, onSave, staffCountByDept, dailyRequirements, onRequirementsUpdate, shiftDefinitions, onShiftDefinitionsUpdate, nams, nus, rules, departmentRequirementsKey }) => {
   const [patternsByDept, setPatternsByDept] = useState(currentPatterns);
   const [selectedDept, setSelectedDept] = useState<string>(allDepartments[0] || '');
   const [previewStats, setPreviewStats] = useState<PreviewStats | null>(null);
@@ -51,7 +52,7 @@ const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, al
             if (!hasSeen) {
                 setShowHelp(true);
             }
-            const savedReqs = await idb.loadData<{ [key: string]: DailyRequirements }>('departmentPatternRequirements');
+            const savedReqs = await idb.loadData<{ [key: string]: DailyRequirements }>(departmentRequirementsKey);
             if (savedReqs) {
                 // Merge thay vì ghi đè toàn bộ: tránh xoá mất giá trị bộ phận đang chọn
                 // nếu nó vừa được khởi tạo từ dailyRequirements trước khi promise này resolve.
@@ -62,7 +63,7 @@ const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, al
         }
     };
     checkFirstVisit();
-  }, []);
+  }, [departmentRequirementsKey]);
 
   useEffect(() => {
     if ((!selectedDept || !allDepartments.includes(selectedDept)) && allDepartments.length > 0) {
@@ -211,12 +212,6 @@ const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, al
 
 
   const handleSave = () => {
-    // Đẩy "Yêu Cầu" của bộ phận đang chọn ra App state (dùng chung với DailyStatsTable)
-    // đúng lúc bấm Lưu, thay vì liên tục theo từng phím gõ như trước.
-    if (selectedDept && departmentRequirements[selectedDept]) {
-        onRequirementsUpdate(departmentRequirements[selectedDept]);
-    }
-
     const validatedPatterns: { [key: string]: string[] } = {};
     const validationErrors: string[] = [];
     for (const dept in patternsByDept) {
@@ -233,6 +228,9 @@ const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, al
         toast.error(validationErrors.join(' '));
         return;
     }
+    if (selectedDept && departmentRequirements[selectedDept]) {
+        onRequirementsUpdate(departmentRequirements[selectedDept]);
+    }
     // Hành động chính (đóng modal + lưu mẫu ca) phải chạy ngay, không chờ IndexedDB —
     // trước đây await idb.saveData() không có try/catch khiến nút bấm "im re" nếu ghi lỗi/kẹt.
     onSave(validatedPatterns);
@@ -240,14 +238,14 @@ const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, al
     if (showHelp) {
         idb.saveData('hasSeenPatternHelp', true).catch(err => console.error('Lỗi khi lưu hasSeenPatternHelp:', err));
     }
-    idb.saveData('departmentPatternRequirements', departmentRequirements).catch(err => console.error('Lỗi khi lưu departmentPatternRequirements:', err));
+    idb.saveData(departmentRequirementsKey, departmentRequirements).catch(err => console.error('Lỗi khi lưu departmentPatternRequirements:', err));
   };
 
   const handleClose = () => {
     if (showHelp) {
         idb.saveData('hasSeenPatternHelp', true).catch(err => console.error('Lỗi khi lưu hasSeenPatternHelp:', err));
     }
-    idb.saveData('departmentPatternRequirements', departmentRequirements).catch(err => console.error('Lỗi khi lưu departmentPatternRequirements:', err));
+    idb.saveData(departmentRequirementsKey, departmentRequirements).catch(err => console.error('Lỗi khi lưu departmentPatternRequirements:', err));
     onClose();
   };
 
