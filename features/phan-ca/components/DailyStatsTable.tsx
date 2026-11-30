@@ -3,6 +3,7 @@ import { AppIcon } from '../../../components/shared/ui/icon/AppIcon';
 import { StaffMember, ScheduleConfig, DailyRequirements, UnresolvedConflict } from '../types';
 import { Button } from '../../../components/shared/ui/Button';
 import { Input } from '../../../components/shared/ui/Input';
+import { countScheduledBySlot } from '../utils/requirements';
 
 interface DailyStatsTableProps {
   staffList: StaffMember[];
@@ -21,7 +22,6 @@ const DailyStatsTable: React.FC<DailyStatsTableProps> = ({ staffList, config, re
 
     const timeSlots = ['1', '2', '3', '4', '5', '6'];
     const canEditRequirements = departmentFilter === 'all' || departmentFilter === 'BP All In One - ĐMX' || departmentFilter === 'BP All In One';
-
     const dayHeaders = [];
     for (let d = 1; d <= duration; d++) {
         const date = new Date(year, month - 1, startDay + d - 1);
@@ -31,23 +31,7 @@ const DailyStatsTable: React.FC<DailyStatsTableProps> = ({ staffList, config, re
         dayHeaders.push({ d, date: date.getDate(), dowLabel, isWeekend });
     }
 
-    const scheduledCountsMatrix = timeSlots.map(slot => {
-        const row = [];
-        for (let d = 1; d <= duration; d++) {
-            const count = staffList.filter(staff => {
-                const daySchedule = staff.schedule[d];
-                if (!daySchedule || !daySchedule.shift) return false;
-                // Không tính vào thống kê nếu mã ca này CHỈ có mặt do "Tăng ca T7-CN" tự động
-                // thêm vào (addedWeekendShifts) — nếu không, bật cả 2 tùy chọn tăng ca sẽ khiến
-                // hầu hết nhân viên đều "dính" ca 1/2/5 vào cuối tuần, làm số liệu tăng vọt sai
-                // lệch (VD: hiện cả 26/26 người dù thực tế chỉ vài người làm ca đó).
-                if (daySchedule.addedWeekendShifts && daySchedule.addedWeekendShifts.includes(slot)) return false;
-                return daySchedule.shift.includes(slot);
-            }).length;
-            row.push(count);
-        }
-        return row;
-    });
+    const scheduledCountsMatrix = countScheduledBySlot(staffList, config, departmentFilter);
     
     const handleRequirementChange = (slot: string, value: string) => {
         const newValue = parseInt(value, 10) || 0;

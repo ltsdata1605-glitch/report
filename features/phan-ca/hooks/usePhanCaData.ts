@@ -53,7 +53,7 @@ export function usePhanCaData() {
   const [departmentPatterns, setDepartmentPatterns] = useState<{ [key: string]: string[] }>({});
   const [dailyRequirements, setDailyRequirements] = useState<DailyRequirements>(ZERO_REQUIREMENTS);
   const [busySchedule, setBusySchedule] = useState<BusySchedule>({});
-  const [departmentFilter, setDepartmentFilter] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('all');
   const [includeTnInSbh, setIncludeTnInSbh] = useState<boolean>(false);
   const [autoAddWeekendShifts, setAutoAddWeekendShifts] = useState<boolean>(false);
   const [autoAddWeekendShift1, setAutoAddWeekendShift1] = useState<boolean>(false);
@@ -212,9 +212,7 @@ export function usePhanCaData() {
       lastSyncedRef.current[busyScheduleKey] = JSON.stringify(savedBusySchedule);
       setNams(savedNams);
       setNus(savedNus);
-      const allDepts = [...new Set([...savedNams, ...savedNus].map(s => s.department))].sort();
-      if (allDepts.length > 0) setDepartmentFilter(allDepts[0]);
-      else setDepartmentFilter('');
+      setDepartmentFilter('all');
       setDailyRequirements(savedReqs);
       setShiftDefinitions(savedShiftDefs);
       setRules(savedRules);
@@ -408,7 +406,7 @@ export function usePhanCaData() {
       setScheduleHistory([]);
       setUnresolvedConflicts([]);
       setDailyRequirements(ZERO_REQUIREMENTS);
-      setDepartmentFilter('');
+      setDepartmentFilter('all');
       setShiftDefinitions(DEFAULT_SHIFT_DEFINITIONS);
       // Clear DB explicitly to be safe
       await idb.saveData(getKey('nams'), []);

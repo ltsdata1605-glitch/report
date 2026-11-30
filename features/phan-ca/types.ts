@@ -82,6 +82,14 @@ export interface ScheduleConfig {
     sbhGenderBoost?: SbhGenderBoost;
 }
 
+export interface ScheduleCoverageIssue {
+  dayIndex: number;
+  slot: string;
+  required: number;
+  assigned: number;
+  shortfall: number;
+}
+
 export interface ScheduleTargets {
     kho: number;
     tn: number;
@@ -90,6 +98,8 @@ export interface ScheduleTargets {
     targetSpecialHours?: number;
 }
 
+export type MonThuKhoComposition = '2Nam' | '1Nam1Nu';
+
 export interface SchedulingRules {
   gh: { [shiftCode: string]: number };
   kho: { [shiftCode: string]: number };
@@ -97,6 +107,8 @@ export interface SchedulingRules {
   ghGender: 'Nam' | 'Nu' | 'All';
   khoGender: 'Nam' | 'Nu' | 'All';
   tnGender: 'Nam' | 'Nu' | 'All';
+  /** Gender composition for two-person Kho shifts on Monday and Thursday. */
+  khoMonThuComposition?: MonThuKhoComposition;
 }
 
 export interface DailyRequirements {

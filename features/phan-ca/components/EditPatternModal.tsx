@@ -9,6 +9,8 @@ import { Input } from '../../../components/shared/ui/Input';
 import { Select } from '../../../components/shared/ui/Select';
 import { Checkbox } from '../../../components/shared/ui/Checkbox';
 import { EmptyState } from '../../../components/shared/ui/EmptyState';
+import { toast } from '../../../components/shared/ui/toast';
+import { validatePattern } from '../utils/patternValidation';
 import AiSuggestPatternModal from './AiSuggestPatternModal';
 
 interface EditPatternModalProps {
@@ -216,11 +218,20 @@ const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, al
     }
 
     const validatedPatterns: { [key: string]: string[] } = {};
+    const validationErrors: string[] = [];
     for (const dept in patternsByDept) {
         const patterns = patternsByDept[dept].map(p => p.trim()).filter(Boolean);
-        if (patterns.length > 0) {
-            validatedPatterns[dept] = patterns;
+        if (patterns.length === 0) continue;
+        const result = validatePattern(patterns);
+        if (result.errors.length > 0) {
+            validationErrors.push(`${dept}: ${result.errors.join(' ')}`);
+        } else {
+            validatedPatterns[dept] = result.pattern;
         }
+    }
+    if (validationErrors.length > 0) {
+        toast.error(validationErrors.join(' '));
+        return;
     }
     // Hành động chính (đóng modal + lưu mẫu ca) phải chạy ngay, không chờ IndexedDB —
     // trước đây await idb.saveData() không có try/catch khiến nút bấm "im re" nếu ghi lỗi/kẹt.

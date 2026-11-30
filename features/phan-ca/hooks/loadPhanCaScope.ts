@@ -1,4 +1,5 @@
 import type { StaffInitialData, SchedulingRules, DailyRequirements, ShiftDefinitions, StaffMember, ScheduleHistoryEntry, UnresolvedConflict, BusySchedule } from '../types';
+import { normalizeSchedulingRules } from '../utils/rules';
 
 type LoadKey = <T>(key: string, defaultValue: T) => Promise<T>;
 
@@ -34,6 +35,6 @@ export async function loadPhanCaScope(load: LoadKey, getKey: (k: string) => stri
     ]);
     return {
         keys: { scheduleKey, historyKey, unresolvedKey, busyScheduleKey },
-        nams, nus, rules, departmentPatterns, dailyRequirements, shiftDefinitions, schedule, history, unresolved, busySchedule,
+        nams, nus, rules: normalizeSchedulingRules(rules), departmentPatterns, dailyRequirements, shiftDefinitions, schedule, history, unresolved, busySchedule,
     };
 }

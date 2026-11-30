@@ -23,6 +23,7 @@ export const DEFAULT_RULES: SchedulingRules = {
   ghGender: 'Nam',
   khoGender: 'All',
   tnGender: 'All',
+  khoMonThuComposition: '2Nam',
 };
 
 export const ZERO_REQUIREMENTS: DailyRequirements = {

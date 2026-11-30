@@ -9606,3 +9606,22 @@ thì đổi `indigo-*` → `sky-*` rồi hạ baseline.
 ## Kiểm tra
 - `APP_BASE` đã là `/report/`.
 - Chạy `npm run check` trước khi commit và deploy.
+
+# Sửa Phân Ca: đối chiếu nhân sự, ca xoay và ca Kho (2026-11-30)
+
+## Nguyên nhân đã xác minh
+- `DailyStatsTable` đếm toàn bộ nhân viên dù đang lọc một bộ phận, nên “Đã sắp” có thể gồm người ngoài phạm vi “Yêu cầu”.
+- `dailyRequirements` chỉ được dùng để tô màu thống kê; pipeline sinh lịch chỉ dùng `rules` và mẫu ca.
+- Gợi ý ca xoay chưa chặn mã `OFF`, mã chữ, chữ số ngoài 1–6 hoặc chữ số trùng; `Tạo nhanh` chưa dùng `hourConfig` đã chỉnh.
+- Ca Kho thứ 2/thứ 5 đang tự ưu tiên 1 Nam + 1 Nữ khi có đủ hai giới; chưa có cấu hình, trong khi mặc định nghiệp vụ là 2 Nam.
+
+## Thiết kế sửa
+1. Chuẩn hóa phạm vi thống kê theo `departmentFilter`, dùng cùng helper đếm slot cho các kiểm tra mới.
+2. Chuẩn hóa `SchedulingRules` khi đọc dữ liệu cũ, thêm `khoMonThuComposition` với mặc định `2Nam`; hiển thị lựa chọn trong modal và áp dụng khi sinh lịch.
+3. Thêm validator/normalizer mẫu ca dùng chung cho AI và mẫu nhập tay; chặn áp dụng mẫu sai.
+4. Truyền `hourConfig` vào generator xác định và tính giờ dự kiến theo độ dài vòng xoay.
+5. Ghi nhận thiếu cơ cấu Kho bằng cảnh báo rõ ràng thay vì âm thầm coi fallback là đạt.
+
+## Kiểm tra bắt buộc
+- Unit test cho phạm vi thống kê, normalize rules, hai cơ cấu Kho, validator/generator ca xoay.
+- `npm run check` và E2E Phân Ca liên quan; nếu môi trường không có dữ liệu đăng nhập, báo rõ phần UI chưa thể xác minh.

@@ -2,6 +2,7 @@
 import { StaffMember, ScheduleConfig, ScheduleTargets, SchedulingRules, StaffInitialData, BusySchedule, MonthlyStats } from '../types';
 import { HOURS_CONFIG } from '../constants';
 import { calculateSpecialHours, calculateGhHours, calculateKhoHours, calculateTnHours } from '../utils/scheduleUtils';
+import { selectKhoMonThuCandidates } from '../utils/khoComposition';
 
 // Gộp về 1 hàm dùng chung thay vì định nghĩa lại `getHours(staff, tag)` giống hệt nhau ở
 // nhiều nơi trong file — tái sử dụng các hàm tính giờ theo vai trò đã có sẵn ở scheduleUtils.ts.
@@ -287,62 +288,25 @@ function generateSchedule(
                     candidates = [...candidates, ...extraCandidates];
                 }
 
-                // Cân bằng Nam-Nữ cho ca Kho ngày Thứ 2 và Thứ 5 (luôn có 1 Nam và 1 Nữ nếu yêu cầu = 2)
+                // Cơ cấu Kho thứ 2/thứ 5 được cấu hình rõ ràng. Mặc định là 2 Nam;
+                // chỉ khi người dùng chọn mới dùng 1 Nam + 1 Nữ.
                 const dayOfWeek = dayOfWeekCache[d]; // 1 là thứ 2, 4 là thứ 5
                 const isMonThu = dayOfWeek === 1 || dayOfWeek === 4;
+                const khoComposition = rules.khoMonThuComposition ?? '2Nam';
 
-                if (roleType === 'kho' && isMonThu && requiredCount === 2) {
-                    let candidatesNam = candidates.filter(s => s.gender === 'Nam');
-                    let candidatesNu = candidates.filter(s => s.gender === 'Nu');
+                if (roleType === 'kho' && isMonThu && requiredCount === 2 && targetGender === 'All') {
+                    const selected = selectKhoMonThuCandidates(candidates, khoComposition);
 
-                    if (candidatesNam.length >= 1 && candidatesNu.length >= 1) {
-                        const sortCandidates = (list: StaffMember[]) => {
-                            list.sort((a, b) => {
-                                const currentHoursA = getSpecialRoleHours(a, 'Kho');
-                                const currentHoursB = getSpecialRoleHours(b, 'Kho');
-                                
-                                if (Math.abs(currentHoursA - currentHoursB) >= 4) {
-                                    return currentHoursA - currentHoursB;
-                                }
-
-                                const getLastSpecialDay = (staff: StaffMember) => {
-                                    for (let k = d - 1; k >= 1; k--) {
-                                        if (staff.schedule[k]?.role.includes('(')) return k;
-                                    }
-                                    return -1;
-                                };
-                                const lastA = getLastSpecialDay(a);
-                                const lastB = getLastSpecialDay(b);
-                                if (lastA !== lastB) return lastA - lastB;
-
-                                const matchA = a.schedule[d]?.shift === shiftCode ? 1 : 0;
-                                const matchB = b.schedule[d]?.shift === shiftCode ? 1 : 0;
-                                if (matchA !== matchB) return matchB - matchA;
-
-                                return 0;
-                            });
-                        };
-
-                        sortCandidates(candidatesNam);
-                        sortCandidates(candidatesNu);
-
-                        const chosenNam = candidatesNam[0];
-                        const chosenNu = candidatesNu[0];
-
-                        chosenNam.schedule[d] = {
+                    // Không âm thầm đổi cơ cấu sang giới tính khác khi thiếu người.
+                    // selected rỗng/thiếu phần tử sẽ được phản ánh là thiếu người qua số đã xếp.
+                    for (const chosen of selected) {
+                        chosen.schedule[d] = {
                             shift: shiftCode,
                             role: `${shiftCode} (Kho)`
                         };
-                        chosenNam.stats.kho++;
-
-                        chosenNu.schedule[d] = {
-                            shift: shiftCode,
-                            role: `${shiftCode} (Kho)`
-                        };
-                        chosenNu.stats.kho++;
-                        
-                        continue; // Tiếp tục với shiftCode tiếp theo
+                        chosen.stats.kho++;
                     }
+                    continue;
                 }
 
                 if (roleType === 'kho') {

@@ -46,11 +46,13 @@ import {
   MonthlyStats,
   ScheduleConfig,
   StaffInitialData,
-  SbhGenderBoost
+  SbhGenderBoost,
+  ScheduleCoverageIssue
 } from './types';
 import { createFullSchedule, lichKhopSoNgay } from './services/scheduleService';
 import { abbreviateVietnameseName } from './utils/stringUtils';
 import { DEFAULT_DEPARTMENT_PATTERNS, rotateArray } from './constants';
+import { findCoverageIssues } from './utils/requirements';
 const App: React.FC = () => {
   const {
     isImportingRef,
@@ -111,6 +113,7 @@ const App: React.FC = () => {
   };
   const closeConfirm = () => setConfirmDialog(prev => ({ ...prev, isOpen: false }));
   const [balancingFeedback, setBalancingFeedback] = useState<BalancingFeedback | null>(null);
+  const [coverageIssues, setCoverageIssues] = useState<ScheduleCoverageIssue[]>([]);
   const [editingRuleKey, setEditingRuleKey] = useState<'kho' | 'tn' | 'gh' | null>(null);
   const [editingCellInfo, setEditingCellInfo] = useState<EditShiftModalInfo | null>(null);
   const [employeeToDelete, setEmployeeToDelete] = useState<string | null>(null);
@@ -183,7 +186,8 @@ const App: React.FC = () => {
             autoAddWeekendShift1: autoAddWeekendShift1Override !== undefined ? autoAddWeekendShift1Override : autoAddWeekendShift1,
             sbhGenderBoost: sbhGenderBoostOverride !== undefined ? sbhGenderBoostOverride : sbhGenderBoost
         };
-        const targetDepartment = allDepartments ? undefined : (forDepartment || departmentFilter);
+        const requestedDepartment = forDepartment || departmentFilter;
+        const targetDepartment = allDepartments || requestedDepartment === 'all' ? undefined : requestedDepartment;
         const effectiveRules = rulesOverride || rules;
         const effectivePatterns = patternsOverride || departmentPatterns;
         const effectiveBusySchedule = busyScheduleOverride || busySchedule;
@@ -203,6 +207,11 @@ const App: React.FC = () => {
             finalStaffList = refinedStaffListForDept;
         }
         setStaffList(finalStaffList); setTargets(newTargets); setStatsDay(1);
+        const issues = findCoverageIssues(finalStaffList, config, dailyRequirements, targetDepartment ?? 'all');
+        setCoverageIssues(issues);
+        if (issues.length > 0) {
+          showToast(`Lịch còn thiếu ${issues.length} ô nhân sự theo yêu cầu; hãy xem lại mẫu ca hoặc số người khả dụng.`, 'info');
+        }
         if (!targetDepartment) { setScheduleHistory([]); setUnresolvedConflicts([]); }
         setOnboardingStep(0);
         const currentStatsToSave: MonthlyStats = {};
@@ -211,7 +220,7 @@ const App: React.FC = () => {
         await idb.saveData(currentStatsKey, currentStatsToSave);
         setBalancingFeedback(generateBalancingFeedback(currentStatsToSave, previousMonthStats));
       })();
-  }, [monthYear, startDay, duration, nams, nus, rules, departmentPatterns, busySchedule, includeTnInSbh, autoAddWeekendShifts, autoAddWeekendShift1, sbhGenderBoost, staffList, departmentFilter, getKey]);
+  }, [monthYear, startDay, duration, nams, nus, rules, departmentPatterns, busySchedule, dailyRequirements, includeTnInSbh, autoAddWeekendShifts, autoAddWeekendShift1, sbhGenderBoost, staffList, departmentFilter, getKey]);
   useEffect(() => {
     if (durationDebounceTimer.current) clearTimeout(durationDebounceTimer.current);
     // Audit D06: trước đây chạy mỗi khi nams/nus/duration đổi — kể cả lúc NẠP dữ liệu đã lưu (mở tính
@@ -562,11 +571,11 @@ const App: React.FC = () => {
                 .catch(e => console.warn('[Phân Ca] Lỗi upload danh sách NV dùng chung:', e));
         }
         setTimeout(() => {
-            generateNewSchedule({ 
-                forDepartment: depts.length > 0 ? depts[0] : '',
-                namsOverride: newNams, 
-                nusOverride: newNus, 
-                patternsOverride: patternsToSet 
+            generateNewSchedule({
+                allDepartments: true,
+                namsOverride: newNams,
+                nusOverride: newNus,
+                patternsOverride: patternsToSet
             });
             isImportingRef.current = false;
         }, 300);
@@ -577,10 +586,13 @@ const App: React.FC = () => {
     }
   };
   const hasStaff = nams.length > 0 || nus.length > 0;
+  const hasPatternsForCurrentDept = departmentFilter === 'all'
+    ? uniqueDepartments.length > 0 && uniqueDepartments.every(dept => (departmentPatterns[dept]?.length ?? 0) > 0)
+    : (departmentPatterns[departmentFilter]?.length ?? 0) > 0;
   // LUÔN ĐẢM BẢO listForTable ĐƯỢC GOM NHÓM THEO BỘ PHẬN VÀ XEN KẼ GIỚI TÍNH
   const listForTable = useMemo(() => {
     if (staffListForExport) return staffListForExport;
-    const baseList = staffList.filter(s => !departmentFilter || s.department === departmentFilter);
+    const baseList = staffList.filter(s => departmentFilter === 'all' || s.department === departmentFilter);
     const depts = [...new Set(baseList.map(s => s.department))].sort();
     let result: StaffMember[] = [];
     depts.forEach(dept => {
@@ -665,10 +677,19 @@ const App: React.FC = () => {
             )}
 
             <div className={isExportingImage ? 'export-hidden' : ''}>
-               <DailyStatsTable 
+               <DailyStatsTable
                   staffList={staffList} config={scheduleConfig} requirements={dailyRequirements} setRequirements={setDailyRequirements}
                   selectedDay={statsDay} setSelectedDay={setStatsDay} departmentFilter={departmentFilter} unresolvedConflicts={unresolvedConflicts} onShowUnresolvedConflicts={handleShowConflicts}
                />
+               {coverageIssues.length > 0 && (
+                 <Banner
+                   tone="warning"
+                   title="Lịch chưa đáp ứng đủ yêu cầu nhân sự"
+                   className="mt-3"
+                 >
+                   Còn {coverageIssues.length} ô thiếu người trong phạm vi đang xem. Kiểm tra mẫu ca, lịch bận hoặc tăng số nhân viên khả dụng.
+                 </Banner>
+               )}
             </div>
 
             <div>

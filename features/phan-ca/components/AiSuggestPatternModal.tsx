@@ -11,6 +11,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { HOURS_CONFIG, KHO_TN_MIN_GAP_DAYS, GH_MIN_GAP_DAYS } from '../constants';
 import { suggestShiftPattern } from '../services/geminiService';
 import { generateDeterministicPattern } from '../utils/scheduleUtils';
+import { validatePattern } from '../utils/patternValidation';
 
 interface AiSuggestPatternModalProps {
   onClose: () => void;
@@ -65,6 +66,18 @@ const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, 
     const [feasibilityWarnings, setFeasibilityWarnings] = useState<string[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+
+    const validateSuggestion = useCallback((candidate: unknown[]): string[] => {
+        const allowedCodes = commonShifts.split(',').map(s => s.trim()).filter(Boolean);
+        const expectedLength = Math.ceil((numNam + numNu) / 2);
+        const result = validatePattern(candidate, { allowedCodes, expectedLength });
+        if (result.errors.length > 0) {
+            setError(result.errors.join(' '));
+            return [];
+        }
+        setError(null);
+        return result.pattern.length > 0 ? result.pattern : [];
+    }, [commonShifts, numNam, numNu]);
 
     // Ước lượng nhanh xem mẫu ca AI trả về có đủ "nguyên liệu" (số lượng nhân sự, độ phủ ca)
     // để thuật toán phân ca thật (scheduleService.ts/scheduleUtils.ts) đáp ứng các ràng buộc
@@ -269,8 +282,10 @@ Hãy trả về kết quả dưới dạng JSON với định dạng sau:
 
         try {
             const caXoay = await suggestShiftPattern(functions, prompt);
-            setSuggestion(caXoay);
-            setFeasibilityWarnings(checkFeasibility(caXoay));
+            const validPattern = validateSuggestion(caXoay);
+            if (validPattern.length === 0) return;
+            setSuggestion(validPattern);
+            setFeasibilityWarnings(checkFeasibility(validPattern));
         } catch (e: unknown) {
             console.error(e);
             setError(`Đã có lỗi xảy ra: ${getErrorMessage(e) || 'Không thể tạo gợi ý.'}`);
@@ -291,7 +306,7 @@ Hãy trả về kết quả dưới dạng JSON với định dạng sau:
             return;
         }
 
-        const result = generateDeterministicPattern(totalStaff, slotRequirements, codes, maxHours);
+        const result = generateDeterministicPattern(totalStaff, slotRequirements, codes, maxHours, hourConfig);
         if (result.length === 0) {
             setError('Không thể sinh mẫu ca — kiểm tra lại danh sách ca thường dùng.');
             return;

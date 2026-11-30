@@ -4,6 +4,7 @@ import { SchedulingRules } from '../types';
 import { Modal } from '../../../components/shared/ui/Modal';
 import { Button } from '../../../components/shared/ui/Button';
 import { Input } from '../../../components/shared/ui/Input';
+import { Select } from '../../../components/shared/ui/Select';
 import { EmptyState } from '../../../components/shared/ui/EmptyState';
 
 interface EditRulesModalProps {
@@ -25,6 +26,7 @@ const EditRulesModal: React.FC<EditRulesModalProps> = ({ ruleKey, currentRules, 
   const [newShiftCode, setNewShiftCode] = useState('');
 
   const handleSave = () => {
+    if (ruleKey === 'kho' && rules.khoGender === 'Nam' && rules.khoMonThuComposition === '1Nam1Nu') return;
     onSave(rules);
   };
 
@@ -94,6 +96,27 @@ const EditRulesModal: React.FC<EditRulesModalProps> = ({ ruleKey, currentRules, 
                     <GenderPill value="Nu" text="Chỉ Nữ" />
                     <GenderPill value="All" text="Không yêu cầu" />
                 </div>
+            </div>
+        )}
+        {ruleKey === 'kho' && (
+            <div className="mb-4 p-3 bg-sky-50 border border-sky-200 rounded-md">
+                <label htmlFor="kho-mon-thu-composition" className="block text-sm font-bold text-slate-700 mb-2">
+                    Cơ cấu ca Kho vào Thứ 2 và Thứ 5
+                </label>
+                <Select
+                    id="kho-mon-thu-composition"
+                    value={rules.khoMonThuComposition ?? '2Nam'}
+                    onChange={(event) => setRules(prev => ({
+                        ...prev,
+                        khoMonThuComposition: event.target.value as SchedulingRules['khoMonThuComposition'],
+                    }))}
+                >
+                    <option value="2Nam">2 Nam (mặc định)</option>
+                    <option value="1Nam1Nu">1 Nam + 1 Nữ</option>
+                </Select>
+                {rules.khoGender === 'Nam' && rules.khoMonThuComposition === '1Nam1Nu' && (
+                    <p className="mt-2 text-xs text-rose-700">Cấu hình mâu thuẫn: “Chỉ Nam” không thể dùng cùng “1 Nam + 1 Nữ”.</p>
+                )}
             </div>
         )}
         <p className="text-sm text-slate-500 dark:text-slate-400 mb-3 italic">Nhập số lượng nhân sự cần trong từng ca:</p>

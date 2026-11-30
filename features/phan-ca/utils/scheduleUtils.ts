@@ -1,6 +1,7 @@
 
 import { StaffMember, StaffStats, ScheduleConfig, ScheduleTargets, BusySchedule, EditShiftModalInfo, ScheduleInfo, SolutionAction, BalancingFeedback, MonthlyStats } from '../types';
 import { HOURS_CONFIG, KHO_TN_MIN_GAP_DAYS, GH_MIN_GAP_DAYS } from '../constants';
+import { normalizePatternCode } from './patternValidation';
 
 export const calculateTotalHours = (staff: StaffMember): number => {
     let total = 0;
@@ -1405,14 +1406,15 @@ export const generateDeterministicPattern = (
     totalStaff: number,
     requirements: { [slot: string]: number },
     commonShiftCodes: string[],
-    maxHoursPerMonth: number = 208
+    maxHoursPerMonth: number = 208,
+    hourConfig: { [key: string]: number } = HOURS_CONFIG,
 ): string[] => {
     if (totalStaff <= 0 || commonShiftCodes.length === 0) return [];
 
     const patternLength = Math.max(1, Math.ceil(totalStaff / 2));
-    const validCodes = commonShiftCodes.filter(c => /^\d+$/.test(c.trim())).map(c =>
-        c.trim().split('').sort().join('')
-    );
+    const validCodes = commonShiftCodes
+        .map(normalizePatternCode)
+        .filter((code): code is string => Boolean(code));
     if (validCodes.length === 0) return [];
 
     // Mỗi slot cần xuất hiện bao nhiêu lần trong pattern
@@ -1431,11 +1433,11 @@ export const generateDeterministicPattern = (
         return 'morning';
     };
 
-    // Giờ công của 1 mã ca
-    const codeHours = (code: string) => code.split('').reduce((s, c) => s + (HOURS_CONFIG[c] || 0), 0);
+    const codeHours = (code: string) => code.split('').reduce((s, c) => s + (hourConfig[c] || 0), 0);
 
-    // Giờ công trung bình/ngày tối đa (30 ngày/tháng)
-    const maxAvgHoursPerDay = maxHoursPerMonth / 30;
+    // A pattern entry repeats every patternLength days. Compare projected monthly
+    // hours, not one entry's hours with a per-day limit.
+    const maxPatternHours = (maxHoursPerMonth * patternLength) / 30;
 
     // Greedy: lặp lại cho đến đủ patternLength, mỗi lượt chọn mã ca bù thiếu nhiều nhất
     const pattern: string[] = [];
@@ -1453,8 +1455,7 @@ export const generateDeterministicPattern = (
             }
             // Phạt nếu giờ công trung bình vượt mức
             const totalHoursSoFar = pattern.reduce((s, c) => s + codeHours(c), 0) + codeHours(code);
-            const avgSoFar = totalHoursSoFar / (i + 1);
-            if (avgSoFar > maxAvgHoursPerDay) score -= (avgSoFar - maxAvgHoursPerDay) * 5;
+            if (totalHoursSoFar > maxPatternHours) score -= (totalHoursSoFar - maxPatternHours) * 5;
 
             if (score > bestScore) {
                 bestScore = score;
