@@ -9593,3 +9593,16 @@ tràn ngang), `text-lg` 18px → `text-[17px] leading-7` (bậc headline, giữ 
 `rounded-lg` → `rounded-control` (cùng 8px). Màu `indigo` (tím thật từ Đợt 6) GIỮ NGUYÊN — lựa chọn màu của chủ dự án, CLAUDE.md
 cho phép khi có chủ ý — ghi vào `violations-baseline.json` (CheckThuongView 8, CheckThuongGroupLeaderboardView 21). Muốn bỏ tím
 thì đổi `indigo-*` → `sky-*` rồi hạ baseline.
+
+# Đổi tên project Dashboard thành Report (2026-11-25)
+
+## Phạm vi
+- Đổi metadata triển khai từ domain cũ sang `https://ltsdata1605-glitch.github.io/report/`.
+- Đổi remote repository sang `https://github.com/ltsdata1605-glitch/report.git`.
+- Bỏ CNAME domain cũ.
+- Đổi tiền tố tên file backup mới từ `dashboardycx_backup_` sang `report_backup_`.
+- Giữ nguyên `features/bi-dashboard` vì đây là tên khu vực tính năng nội bộ.
+
+## Kiểm tra
+- `APP_BASE` đã là `/report/`.
+- Chạy `npm run check` trước khi commit và deploy.

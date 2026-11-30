@@ -12,11 +12,11 @@ This script will handle both pushing the changes to Github and creating a zipped
 Mỗi khi người dùng yêu cầu push (ví dụ: "push", "hãy push", "push code", "commit và push", v.v.):
 - Agent BẮT BUỘC tự động thực thi quy trình đồng bộ và deploy toàn diện:
   1. Commit và push code lên kho lưu trữ GitHub (`main`).
-  2. Build và deploy web lên GitHub Pages để cập nhật LIVE trực tiếp trên domain **https://dashboard.pro.vn/** (`npx gh-pages -d dist`).
+  2. Build và deploy web lên GitHub Pages để cập nhật LIVE trực tiếp trên domain **https://ltsdata1605-glitch.github.io/report/** (`npx gh-pages -d dist`).
   3. Tự động chạy `npm run deploy:functions` để deploy ngay Firebase Functions live sau mỗi thay đổi.
 - Sau khi hoàn thành, báo cáo rõ ràng các trạng thái:
   - "✅ Đã đẩy code thành công lên GitHub!"
-  - "🌐 Đã cập nhật LIVE web tại https://dashboard.pro.vn/!"
+  - "🌐 Đã cập nhật LIVE web tại https://ltsdata1605-glitch.github.io/report/!"
   - "⚡ Đã deploy LIVE Firebase Functions thành công!"
 
 

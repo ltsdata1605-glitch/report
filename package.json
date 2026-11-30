@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "homepage": "https://dashboard.pro.vn/",
+  "homepage": "https://ltsdata1605-glitch.github.io/report/",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",

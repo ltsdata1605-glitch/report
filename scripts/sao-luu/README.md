@@ -1,6 +1,6 @@
 # Sao lưu dự án (thay `archive/backup.cjs` cũ)
 
-`sao-luu.cjs` nén dự án thành `archive/<số>. dashboardycx_backup_<ngày_giờ>.zip` rồi commit + push lên GitHub.
+`sao-luu.cjs` nén dự án thành `archive/<số>. report_backup_<ngày_giờ>.zip` rồi commit + push lên GitHub.
 Khác bản cũ: **chỉ nén file git biết** (đã theo dõi + file mới chưa gitignore) cộng các file `.env*` — tự bỏ
 `node_modules/`, `functions/node_modules/`, `functions/lib/`, `dist/`, `.e2e-chrome-profile/`, `test-results/`,
 `playwright-report/`, `archive/`… Đo trên cây dự án: 1,3 GB → **7,9 MB** (864 file).

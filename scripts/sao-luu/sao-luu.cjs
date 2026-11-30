@@ -12,8 +12,8 @@
  * Thêm riêng các file `.env*` (bị gitignore nhưng mất là không lấy lại được) — zip chỉ nằm trên máy,
  * thư mục archive/ bị gitignore nên KHÔNG bao giờ bị đẩy lên GitHub.
  *
- * TÊN FILE: `<số thứ tự>. dashboardycx_backup_<YYYYMMDD_HHMMSS>.zip` — số thứ tự = số lớn nhất
- * đang có trong archive/ + 1 (giữ đúng kiểu đặt tên cũ, vd "136. dashboardycx_backup_20260926_085429.zip").
+ * TÊN FILE: `<số thứ tự>. report_backup_<YYYYMMDD_HHMMSS>.zip` — số thứ tự = số lớn nhất
+ * đang có trong archive/ + 1 (giữ đúng kiểu đặt tên cũ, vd "136. report_backup_20260926_085429.zip").
  *
  * GITHUB: mặc định, nếu có thay đổi thì `git add -A` + commit "backup: …" rồi `git push` (không bao giờ
  * --force). Chạy với `--chi-nen` để chỉ nén, không đụng git.
@@ -63,7 +63,7 @@ function nen() {
     fs.mkdirSync(ARCHIVE, { recursive: true });
     const d = new Date();
     const moc = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
-    const ten = `${soThuTuTiepTheo()}. dashboardycx_backup_${moc}.zip`;
+    const ten = `${soThuTuTiepTheo()}. report_backup_${moc}.zip`;
     const dich = path.join(ARCHIVE, ten);
     const files = danhSachFile();
     // zip -@ đọc danh sách file từ stdin (có sẵn trên macOS); -X bỏ thuộc tính phụ của macOS
