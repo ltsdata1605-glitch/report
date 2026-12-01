@@ -1,8 +1,24 @@
 
-import { StaffMember, ScheduleConfig, ScheduleTargets, SchedulingRules, StaffInitialData, BusySchedule, MonthlyStats } from '../types';
+import { StaffMember, ScheduleConfig, ScheduleTargets, SchedulingRules, StaffInitialData, BusySchedule, MonthlyStats, ScheduleInfo, DailyRequirements } from '../types';
 import { HOURS_CONFIG } from '../constants';
-import { calculateSpecialHours, calculateGhHours, calculateKhoHours, calculateTnHours } from '../utils/scheduleUtils';
+import { calculateSpecialHours, calculateGhHours, calculateKhoHours, calculateTnHours, calculateTotalHours } from '../utils/scheduleUtils';
 import { selectKhoMonThuCandidates } from '../utils/khoComposition';
+
+const SLOTS = ['1', '2', '3', '4', '5', '6'];
+const MORNING = /[123]/;
+const AFTERNOON = /[456]/;
+const codeHours = (code: string): number => code.split('').reduce((sum, ch) => sum + (HOURS_CONFIG[ch] || 0), 0);
+/** Ô "ca thường": có mã ca, không OFF, chưa mang vai trò GH/Kho/TN. */
+const isNormalShift = (info: ScheduleInfo | null | undefined): info is ScheduleInfo =>
+    !!info && !!info.shift && info.role !== 'OFF' && !info.role.includes('(');
+/** Mã ca có lọt vào buổi nhân viên đã báo bận (hoặc ngày nghỉ) không. */
+export const busyAllowsCode = (busySchedule: BusySchedule, staffId: string, day: number, code: string): boolean => {
+    const busy = busySchedule[staffId]?.[day];
+    if (busy === 'off') return false;
+    if (busy === 'morning' && MORNING.test(code)) return false;
+    if (busy === 'afternoon' && AFTERNOON.test(code)) return false;
+    return true;
+};
 
 // Gộp về 1 hàm dùng chung thay vì định nghĩa lại `getHours(staff, tag)` giống hệt nhau ở
 // nhiều nơi trong file — tái sử dụng các hàm tính giờ theo vai trò đã có sẵn ở scheduleUtils.ts.
@@ -72,12 +88,13 @@ function generateSchedule(
     departmentPatterns: { [key: string]: string[] },
     busySchedule: BusySchedule,
     previousMonthStats: MonthlyStats,
-    dailyRequirements?: { [slot: string]: number },
+    requirementForDepartment?: (department: string) => DailyRequirements | null,
 ): StaffMember[] {
     let staffList = structuredClone(initialStaffList);
     const { year, month, startDay, duration } = config;
-    const morningRegex = /[123]/;
-    const afternoonRegex = /[456]/;
+    const morningRegex = MORNING;
+    const afternoonRegex = AFTERNOON;
+    const busyAllows = (staff: StaffMember, d: number, code: string) => busyAllowsCode(busySchedule, staff.id, d, code);
 
     // Cache thứ-trong-tuần (0=CN...6=T7) cho toàn bộ chu kỳ — tính 1 lần duy nhất thay vì
     // gọi lại `new Date(...).getDay()` rải rác trong các vòng lặp lồng nhau bên dưới.
@@ -100,9 +117,21 @@ function generateSchedule(
         return null;
     };
 
+    // Vòng xoay đánh số nhân viên TRONG bộ phận (2026-12-01). Trước đây dùng vị trí trong CẢ danh sách (trộn mọi bộ phận, xen
+    // Nam/Nữ) → khi có nhiều bộ phận, một mục mẫu ca có ngày 3 người, ngày 1 người (đo: {1:6, 2:5, 3:5} mục/ngày thay vì chỉ 1–2)
+    // → số người mỗi khung nhảy từng ngày dù mẫu ca không đổi. Đánh số trong bộ phận: mỗi mục luôn ⌊N/L⌋–⌈N/L⌉ người; L = N thì
+    // mỗi mục đúng 1 người → số người mỗi khung CỐ ĐỊNH mỗi ngày, đúng như "Xem trước số lượng".
+    const deptCounter: Record<string, number> = {};
+    const deptLocalIndex = staffList.map(staff => {
+        const index = deptCounter[staff.department] ?? 0;
+        deptCounter[staff.department] = index + 1;
+        return index;
+    });
+
     staffList.forEach((staff: StaffMember, staffIndex: number) => {
         const staffPattern = departmentPatterns[staff.department] || [];
         const patternLength = staffPattern.length;
+        const rotationIndex = deptLocalIndex[staffIndex];
         for (let d = 1; d <= duration; d++) {
             const busyStatus = busySchedule[staff.id]?.[d];
             if (busyStatus === 'off') {
@@ -113,7 +142,7 @@ function generateSchedule(
                 staff.schedule[d] = { shift: '', role: '' };
                 continue;
             }
-            const patternIndex = (staffIndex + d) % patternLength;
+            const patternIndex = (rotationIndex + d) % patternLength;
             const rawShift = staffPattern[patternIndex];
             const isMorningShift = morningRegex.test(rawShift);
             const isAfternoonShift = afternoonRegex.test(rawShift);
@@ -131,48 +160,46 @@ function generateSchedule(
         }
     });
 
-    // B1.5: repair ca nền theo yêu cầu hiện diện trước khi gán GH/Kho/TN.
-    // `dailyRequirements` là số người tối thiểu cho từng slot; nếu chỉ dùng để tô màu
-    // thì nút Tạo lịch không thể thay đổi kết quả khi người dùng sửa Yêu cầu.
-    if (dailyRequirements) {
-        for (let d = 1; d <= duration; d++) {
-            for (const slot of ['1', '2', '3', '4', '5', '6']) {
-                const required = Math.max(0, dailyRequirements[slot] || 0);
-                const assigned = () => staffList.filter(staff => {
-                    const schedule = staff.schedule[d];
-                    return Boolean(schedule?.shift && schedule.role !== 'OFF' && !schedule.role.includes('(') && schedule.shift.includes(slot));
-                }).length;
-                let deficit = required - assigned();
-                if (deficit <= 0) continue;
-
-                const candidates = staffList
-                    .filter(staff => {
-                        const schedule = staff.schedule[d];
-                        if (!schedule || schedule.role === 'OFF' || schedule.role.includes('(')) return false;
-                        const busyStatus = busySchedule[staff.id]?.[d];
-                        if (busyStatus === 'off') return false;
-                        const pattern = departmentPatterns[staff.department] || [];
-                        return pattern.some(code => {
-                            const hasSlot = code.includes(slot);
-                            const conflictsMorning = busyStatus === 'morning' && /[123]/.test(code);
-                            const conflictsAfternoon = busyStatus === 'afternoon' && /[456]/.test(code);
-                            return hasSlot && !conflictsMorning && !conflictsAfternoon;
-                        });
-                    })
-                    .sort((a, b) => Number(a.schedule[d]?.shift.includes(slot)) - Number(b.schedule[d]?.shift.includes(slot)));
-
-                for (const staff of candidates) {
-                    if (deficit <= 0) break;
-                    const pattern = departmentPatterns[staff.department] || [];
-                    const replacement = pattern.find(code => {
-                        const busyStatus = busySchedule[staff.id]?.[d];
-                        return code.includes(slot)
-                            && !(busyStatus === 'morning' && /[123]/.test(code))
-                            && !(busyStatus === 'afternoon' && /[456]/.test(code));
-                    });
-                    if (!replacement || staff.schedule[d]?.shift.includes(slot)) continue;
-                    staff.schedule[d] = { shift: replacement, role: replacement };
-                    deficit--;
+    // B1.5: bù THIẾU theo Yêu cầu của TỪNG bộ phận (ngày có người nghỉ/bận) trước khi gán GH/Kho/TN.
+    // - Chỉ đếm và chỉ đổi ca nhân viên CỦA bộ phận có Yêu cầu (bản 30/11 đếm cả bộ phận Quản lý nên che mất chỗ thiếu, và áp
+    //   Yêu cầu bán hàng lên bộ phận Quản lý).
+    // - Chỉ đổi sang mã ca có trong mẫu của bộ phận, hợp lịch bận, và KHÔNG làm khung khác tụt dưới Yêu cầu.
+    // - Không cắt bớt khi DƯ: dư là do mẫu ca cấp dư → cắt là cắt giờ công (thu nhập) — để quản lý quyết qua Gợi ý ca xoay.
+    if (requirementForDepartment) {
+        for (const dept of [...new Set(staffList.map(s => s.department))]) {
+            const req = requirementForDepartment(dept);
+            if (!req) continue;
+            const deptStaff = staffList.filter(s => s.department === dept);
+            const codes = [...new Set((departmentPatterns[dept] || []).map(c => c.trim()).filter(c => /^[1-6]+$/.test(c)))];
+            if (codes.length === 0 || deptStaff.length === 0) continue;
+            const monthHours = new Map(deptStaff.map(s => [s.id, calculateTotalHours(s)]));
+            for (let d = 1; d <= duration; d++) {
+                for (let guard = 0; guard < deptStaff.length * SLOTS.length; guard++) {
+                    const cov: Record<string, number> = {};
+                    for (const slot of SLOTS) {
+                        cov[slot] = deptStaff.filter(s => { const info = s.schedule[d]; return !!info?.shift && info.role !== 'OFF' && info.shift.includes(slot); }).length;
+                    }
+                    const deficitSlots = SLOTS.filter(slot => (req[slot] || 0) > cov[slot]);
+                    if (deficitSlots.length === 0) break;
+                    let best: { staff: StaffMember; code: string; score: number; delta: number } | null = null;
+                    for (const staff of deptStaff) {
+                        const info = staff.schedule[d];
+                        if (!isNormalShift(info)) continue;
+                        for (const code of codes) {
+                            if (code === info.shift || !busyAllows(staff, d, code)) continue;
+                            const gain = deficitSlots.reduce((g, slot) => g + (code.includes(slot) && !info.shift.includes(slot) ? (req[slot] || 0) - cov[slot] : 0), 0);
+                            if (gain <= 0) continue;
+                            // Bỏ khung nào đang vừa đủ / đang thiếu → tạo (thêm) thiếu ở khung đó: không nhận.
+                            if (SLOTS.some(slot => info.shift.includes(slot) && !code.includes(slot) && cov[slot] <= (req[slot] || 0))) continue;
+                            const delta = codeHours(code) - codeHours(info.shift);
+                            // Ưu tiên: bù được nhiều → thêm ít giờ → người đang ít giờ trong tháng (công bằng).
+                            const score = gain * 1000 - delta * 10 - (monthHours.get(staff.id) || 0) / 100;
+                            if (!best || score > best.score) best = { staff, code, score, delta };
+                        }
+                    }
+                    if (!best) break;
+                    best.staff.schedule[d] = { shift: best.code, role: best.code };
+                    monthHours.set(best.staff.id, (monthHours.get(best.staff.id) || 0) + best.delta);
                 }
             }
         }
@@ -194,6 +221,32 @@ function generateSchedule(
         return day === 0 || day === 6; // Sunday or Saturday
     };
 
+    /**
+     * Gán vai trò GH/Kho/TN mà GIỮ NGUYÊN số người mỗi khung (2026-12-01). Vai trò mang mã ca riêng (vd Kho "123"); trước đây
+     * người được chọn bị ghi đè mã ca gốc → khung của mã cũ mất 1 người, khung của mã vai trò thêm 1 người (đo trên kịch bản
+     * chủ dự án: 217 ô/tháng, CA1 dao động 7–12 dù mẫu ca cấp đều 10). Nay: nếu cùng ngày có một NV THƯỜNG cùng bộ phận đang
+     * đúng mã vai trò (và giờ bận cho phép), NV đó nhận mã cũ của người được chọn — hai người đổi chéo, tổng mỗi khung không
+     * đổi. Người được chọn vẫn theo tiêu chí công bằng cũ; chỉ khi không có ai để đổi mới chấp nhận lệch như trước.
+     */
+    const giveSpecialRole = (chosen: StaffMember, d: number, shiftCode: string, tag: 'GH' | 'Kho' | 'TN') => {
+        const current = chosen.schedule[d];
+        if (isNormalShift(current) && current.shift !== shiftCode) {
+            const oldCode = current.shift;
+            const partners = staffList.filter(s => s !== chosen && s.department === chosen.department
+                && isNormalShift(s.schedule[d]) && s.schedule[d]!.shift === shiftCode && busyAllows(s, d, oldCode));
+            if (partners.length > 0) {
+                // Mã cũ dài hơn mã vai trò → trao cho người đang ít giờ nhất; ngắn hơn → người nhiều giờ nhất (cân giờ công).
+                const longer = codeHours(oldCode) > codeHours(shiftCode);
+                partners.sort((a, b) => longer ? calculateTotalHours(a) - calculateTotalHours(b) : calculateTotalHours(b) - calculateTotalHours(a));
+                partners[0].schedule[d] = { shift: oldCode, role: oldCode };
+            }
+        }
+        chosen.schedule[d] = { shift: shiftCode, role: `${shiftCode} (${tag})` };
+        if (tag === 'GH') chosen.stats.gh++;
+        else if (tag === 'Kho') chosen.stats.kho++;
+        else chosen.stats.tn++;
+    };
+
     // Pre-schedule GH shifts on weekend days to determine which Nam staff have weekend GH
     for (let d = 1; d <= duration; d++) {
         if (!isWeekendDay(d)) continue;
@@ -208,6 +261,7 @@ function generateSchedule(
             let candidates = targetStaff.filter(s => {
                 const sched = s.schedule[d];
                 if (!sched || sched.role === 'OFF' || sched.role.includes('(')) return false;
+                if (!busyAllows(s, d, shiftCode)) return false;
                 if (targetGender === 'Nam' && s.gender !== 'Nam') return false;
                 if (targetGender === 'Nu' && s.gender !== 'Nu') return false;
                 if (d - 1 >= 1 && s.schedule[d - 1]?.role.includes('(GH)')) return false;
@@ -222,6 +276,7 @@ function generateSchedule(
                 const hardOnlyCandidates = targetStaff.filter(s => {
                     const sched = s.schedule[d];
                     if (!sched || sched.role === 'OFF' || sched.role.includes('(')) return false;
+                    if (!busyAllows(s, d, shiftCode)) return false;
                     if (targetGender === 'Nam' && s.gender !== 'Nam') return false;
                     if (targetGender === 'Nu' && s.gender !== 'Nu') return false;
                     return true;
@@ -262,12 +317,7 @@ function generateSchedule(
 
             const toAssignCount = Math.min(requiredCount, candidates.length);
             for (let i = 0; i < toAssignCount; i++) {
-                const chosen = candidates[i];
-                chosen.schedule[d] = {
-                    shift: shiftCode,
-                    role: `${shiftCode} (GH)`
-                };
-                chosen.stats.gh++;
+                giveSpecialRole(candidates[i], d, shiftCode, 'GH');
             }
         }
     }
@@ -302,7 +352,8 @@ function generateSchedule(
                 let candidates = targetStaff.filter(s => {
                     const sched = s.schedule[d];
                     if (!sched || sched.role === 'OFF' || sched.role.includes('(')) return false;
-                    
+                    if (!busyAllows(s, d, shiftCode)) return false;
+
                     // LỌC GIỚI TÍNH NGHIÊM NGẶT THEO QUY TẮC
                     if (targetGender === 'Nam' && s.gender !== 'Nam') return false;
                     if (targetGender === 'Nu' && s.gender !== 'Nu') return false;
@@ -328,6 +379,7 @@ function generateSchedule(
                     const hardOnlyCandidates = targetStaff.filter(s => {
                         const sched = s.schedule[d];
                         if (!sched || sched.role === 'OFF' || sched.role.includes('(')) return false;
+                        if (!busyAllows(s, d, shiftCode)) return false;
                         if (targetGender === 'Nam' && s.gender !== 'Nam') return false;
                         if (targetGender === 'Nu' && s.gender !== 'Nu') return false;
                         return true;
@@ -354,17 +406,10 @@ function generateSchedule(
                         if (Math.abs(hoursDiff) >= 4) return hoursDiff;
                         return getLastSpecialDay(a) - getLastSpecialDay(b);
                     });
-                    const selected = selectKhoMonThuCandidates(candidates, khoComposition);
-
-                    // Không âm thầm đổi cơ cấu sang giới tính khác khi thiếu người.
-                    // selected rỗng/thiếu phần tử sẽ được phản ánh là thiếu người qua số đã xếp.
-                    for (const chosen of selected) {
-                        chosen.schedule[d] = {
-                            shift: shiftCode,
-                            role: `${shiftCode} (Kho)`
-                        };
-                        chosen.stats.kho++;
-                    }
+                    // Đúng cơ cấu nếu đủ người; thiếu (vd chỉ 1 Nam rảnh khi chọn "2 Nam") thì vẫn lấp đủ 2 người để ca Kho
+                    // không trống, và bảng thống kê CẢNH BÁO ngày đó (utils/khoComposition.ts → findKhoCompositionIssues).
+                    const selected = selectKhoMonThuCandidates(candidates, khoComposition, requiredCount);
+                    for (const chosen of selected) giveSpecialRole(chosen, d, shiftCode, 'Kho');
                     continue;
                 }
 
@@ -462,17 +507,9 @@ function generateSchedule(
                 });
 
                 const toAssignCount = Math.min(requiredCount, candidates.length);
+                const tag = roleType === 'gh' ? 'GH' : (roleType === 'kho' ? 'Kho' : 'TN');
                 for (let i = 0; i < toAssignCount; i++) {
-                    const chosen = candidates[i];
-                    const tag = roleType === 'gh' ? 'GH' : (roleType === 'kho' ? 'Kho' : 'TN');
-                    // Fix: Cập nhật luôn shift code mới theo rule
-                    chosen.schedule[d] = {
-                        shift: shiftCode,
-                        role: `${shiftCode} (${tag})`
-                    };
-                    if (roleType === 'gh') chosen.stats.gh++;
-                    if (roleType === 'kho') chosen.stats.kho++;
-                    if (roleType === 'tn') chosen.stats.tn++;
+                    giveSpecialRole(candidates[i], d, shiftCode, tag);
                 }
             }
         }
@@ -489,11 +526,12 @@ interface CreateScheduleParams {
     departmentPatterns: { [key: string]: string[] };
     busySchedule: BusySchedule;
     previousMonthStats: MonthlyStats;
-    dailyRequirements?: { [slot: string]: number };
+    /** Yêu cầu nhân sự của từng bộ phận (null = bộ phận không có Yêu cầu → không bù). */
+    requirementForDepartment?: (department: string) => DailyRequirements | null;
 }
 
 export const createFullSchedule = (params: CreateScheduleParams): { staffList: StaffMember[], targets: ScheduleTargets } => {
-    const { config, nams, nus, rules, departmentPatterns, busySchedule, previousMonthStats, dailyRequirements } = params;
+    const { config, nams, nus, rules, departmentPatterns, busySchedule, previousMonthStats, requirementForDepartment } = params;
     const { year, month, duration } = config;
     const rotationSeed = (year - 2024) * 12 + month;
 
@@ -541,7 +579,7 @@ export const createFullSchedule = (params: CreateScheduleParams): { staffList: S
     };
 
     const initialStaffList = initStaffList(nams, nus, duration, rotationSeed);
-    const generatedStaffList = generateSchedule(initialStaffList, config, targets, rules, departmentPatterns, busySchedule, previousMonthStats, dailyRequirements);
+    const generatedStaffList = generateSchedule(initialStaffList, config, targets, rules, departmentPatterns, busySchedule, previousMonthStats, requirementForDepartment);
 
     generatedStaffList.forEach(staff => {
         staff.stats.offDays = staff.schedule.filter(info => info?.role === 'OFF').length;

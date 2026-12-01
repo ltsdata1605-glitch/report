@@ -1,7 +1,7 @@
 
 import { StaffMember, StaffStats, ScheduleConfig, ScheduleTargets, BusySchedule, EditShiftModalInfo, ScheduleInfo, SolutionAction, BalancingFeedback, MonthlyStats } from '../types';
 import { HOURS_CONFIG, KHO_TN_MIN_GAP_DAYS, GH_MIN_GAP_DAYS } from '../constants';
-import { normalizePatternCode } from './patternValidation';
+import { suggestRotationPattern } from './patternOptimizer';
 
 export const calculateTotalHours = (staff: StaffMember): number => {
     let total = 0;
@@ -167,6 +167,19 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
     // Helper: Kiểm tra xem nếu đặt một ca Special vào ngày dayIdx thì có an toàn không (có vi phạm khoảng cách không)
     // ignoreDayIdx: Bỏ qua ngày này khi kiểm tra (dùng khi chúng ta đang định di chuyển ca từ ignoreDayIdx sang dayIdx)
     // roleTag: loại ca đặc biệt SẼ được đặt vào dayIdx ('GH'|'Kho'|'TN') — dùng để áp riêng khoảng cách 6 ngày cho GH
+    // Hoán đổi ô lịch giữa 2 người cùng ngày chỉ hợp lệ khi MỖI người nhận mã ca hợp lịch bận của mình (2026-12-01: các bước
+    // cân bằng dưới đây trước đây không kiểm → đo được người báo bận chiều vẫn nhận "456 (TN)", bận sáng nhận "123 (Kho)").
+    const codeFitsBusy = (staff: StaffMember, dayIdx: number, code: string | undefined) => {
+        if (!code || code === 'OFF') return true;
+        const busy = busySchedule[staff.id]?.[dayIdx];
+        if (busy === 'off') return false;
+        if (busy === 'morning' && /[123]/.test(code)) return false;
+        if (busy === 'afternoon' && /[456]/.test(code)) return false;
+        return true;
+    };
+    const swapFitsBusy = (a: StaffMember, b: StaffMember, dayIdx: number) =>
+        codeFitsBusy(a, dayIdx, b.schedule[dayIdx]?.shift) && codeFitsBusy(b, dayIdx, a.schedule[dayIdx]?.shift);
+
     const isSafeForSpecial = (staff: StaffMember, dayIdx: number, ignoreDayIdx?: number, roleTag?: string) => {
         // Ràng buộc tuyệt đối: Ngày hôm trước đã làm ca GH thì hôm nay không làm ca đặc biệt
         if (dayIdx - 1 >= 1 && dayIdx - 1 !== ignoreDayIdx && staff.schedule[dayIdx - 1]?.role.includes('(GH)')) return false;
@@ -315,6 +328,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
                         const isSafe = roleTag === 'Kho' ? isSafeForKho(low, d) : isSafeForSpecial(low, d, undefined, roleTag);
                         if (roleTag === 'Kho' && !isSafe) continue;
                         if (roleTag !== 'Kho' && !isForced && !isSafe) continue;
+                        if (!swapFitsBusy(high, low, d)) continue;
 
                         const hHours = hSched.shift.split('').reduce((sum, c) => sum + (HOURS_CONFIG[c] || 0), 0);
                         const lHours = lSched.shift.split('').reduce((sum, c) => sum + (HOURS_CONFIG[c] || 0), 0);
@@ -502,6 +516,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
                                 // Kiểm tra xem Partner nhận Special vào ngày d có an toàn không
                                 const partnerSafe = isKho ? isSafeForKho(partner, d) : isSafeForSpecial(partner, d, undefined, roleTag);
                                 if (partnerSafe) {
+                                    if (!swapFitsBusy(staff, partner, d)) continue;
                                     // Check giới tính nếu là GH
                                     if (roleTag === 'GH' && partner.gender !== 'Nam') continue;
 
@@ -732,6 +747,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
                     suffering.gender === lucky.gender
                 ) {
                     if (!isSafeForKho(lucky, d)) continue;
+                    if (!swapFitsBusy(suffering, lucky, d)) continue;
 
                     const temp = { ...suffering.schedule[d]! };
                     const lTemp = { ...lucky.schedule[d]! };
@@ -831,6 +847,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
 
                             const isSafe = roleTag === 'Kho' ? isSafeForKho(targetStaff, d) : isSafeForSpecial(targetStaff, d, undefined, roleTag);
                             if (!isSafe) continue;
+                            if (!swapFitsBusy(sourceStaff, targetStaff, d)) continue;
                             
                             sourceStaff.schedule[d] = { shift: tSched.shift, role: tSched.shift, isManual: true };
                             targetStaff.schedule[d] = { shift: sSched.shift, role: `${sSched.shift} (${roleTag})`, isManual: true };
@@ -874,6 +891,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
 
                         const isSafe = roleTag === 'Kho' ? isSafeForKho(low, d) : isSafeForSpecial(low, d, undefined, roleTag);
                         if (!isSafe) continue;
+                        if (!swapFitsBusy(high, low, d)) continue;
 
                         const hHours = hSched.shift.split('').reduce((sum, c) => sum + (HOURS_CONFIG[c] || 0), 0);
                         const lHours = lSched.shift.split('').reduce((sum, c) => sum + (HOURS_CONFIG[c] || 0), 0);
@@ -957,6 +975,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
 
                             const isSafe = roleTag === 'Kho' ? isSafeForKho(sLow, d) : isSafeForSpecial(sLow, d, undefined, roleTag);
                             if (!isSafe) continue;
+                            if (!swapFitsBusy(sHigh, sLow, d)) continue;
 
                             const shiftHours = (schedHigh!.shift.match(/[1-6]/g) || ([] as string[])).reduce((sum, c) => sum + (HOURS_CONFIG[c] || 0), 0);
                             const newDiff = Math.abs((hHigh - shiftHours) - (hLow + shiftHours));
@@ -1175,6 +1194,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
                             ? isSafeForKho(normalStaff, d)
                             : isSafeForSpecial(normalStaff, d, undefined, roleTag);
                         if (!isSafe) continue;
+                        if (!swapFitsBusy(specialStaff, normalStaff, d)) continue;
 
                         const origSpecial = { ...specialSched };
                         const origNormal = { ...normalSched };
@@ -1212,6 +1232,22 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
                     const conflictsMorning = busyStatus === 'morning' && /[123]/.test(forcedShift);
                     const conflictsAfternoon = busyStatus === 'afternoon' && /[456]/.test(forcedShift);
                     if (conflictsMorning || conflictsAfternoon) continue;
+                    if (nextDay.shift === forcedShift) continue;
+                    // Giữ nguyên số người mỗi khung (2026-12-01): nếu cùng ngày có NV thường cùng bộ phận đang đúng mã 56/456 (không
+                    // làm GH hôm trước, giờ bận cho phép) thì người đó nhận mã cũ — đổi chéo. Không có ai mới ép mã như trước.
+                    const oldShift = nextDay.shift;
+                    const partner = refinedList.find(other => {
+                        if (other === staff || other.department !== staff.department) return false;
+                        const info = other.schedule[d + 1];
+                        if (!info || info.role !== info.shift || info.shift !== forcedShift) return false;
+                        if (other.schedule[d]?.role.includes('(GH)')) return false;
+                        const otherBusy = busySchedule[other.id]?.[d + 1];
+                        if (otherBusy === 'off') return false;
+                        if (otherBusy === 'morning' && /[123]/.test(oldShift)) return false;
+                        if (otherBusy === 'afternoon' && /[456]/.test(oldShift)) return false;
+                        return true;
+                    });
+                    if (partner) partner.schedule[d + 1] = { shift: oldShift, role: oldShift };
                     staff.schedule[d + 1] = {
                         shift: forcedShift,
                         role: forcedShift
@@ -1397,18 +1433,9 @@ export const findAutomaticReplacement = (shiftToCover: string, dayIndex: number,
 };
 
 /**
- * Sinh mẫu Ca Xoay xác định dựa trên yêu cầu nhân sự/ca — thay thế/bổ sung cho gợi ý AI.
- *
- * Thuật toán:
- * 1. Tính số lần mỗi slot (1-6) cần xuất hiện trong pattern để đáp ứng yêu cầu
- * 2. Chọn tổ hợp mã ca từ danh sách thường dùng bằng greedy bin-packing
- * 3. Sắp xếp xen kẽ sáng → chiều → full để đa dạng lịch xoay
- *
- * @param totalStaff Tổng số nhân viên trong bộ phận
- * @param requirements Yêu cầu nhân sự tối thiểu/ca (slot 1-6)
- * @param commonShiftCodes Danh sách mã ca được phép dùng (vd ["123","456","2345","23","45"])
- * @param maxHoursPerMonth Giờ công tối đa/tháng (mặc định 208)
- * @returns Mảng mã ca tạo thành chu kỳ xoay
+ * Sinh mẫu Ca Xoay xác định khớp Yêu cầu — giữ tên cũ cho nơi đang gọi; thuật toán thật ở utils/patternOptimizer.ts
+ * (2026-12-01: bản tham lam cũ ra mẫu ⌈N/2⌉ mục vượt trần giờ và dư nặng, xem chú thích đầu file đó).
+ * Trả về mẫu dài đúng `totalStaff` mục (mỗi NV một mục mỗi ngày → số người mỗi khung cố định).
  */
 export const generateDeterministicPattern = (
     totalStaff: number,
@@ -1416,103 +1443,14 @@ export const generateDeterministicPattern = (
     commonShiftCodes: string[],
     maxHoursPerMonth: number = 208,
     hourConfig: { [key: string]: number } = HOURS_CONFIG,
-): string[] => {
-    if (totalStaff <= 0 || commonShiftCodes.length === 0) return [];
-
-    const patternLength = Math.max(1, Math.ceil(totalStaff / 2));
-    const validCodes = commonShiftCodes
-        .map(normalizePatternCode)
-        .filter((code): code is string => Boolean(code));
-    if (validCodes.length === 0) return [];
-
-    // Mỗi slot cần xuất hiện bao nhiêu lần trong pattern
-    const slotTarget: { [slot: string]: number } = {};
-    for (const slot of ['1', '2', '3', '4', '5', '6']) {
-        const req = requirements[slot] || 0;
-        slotTarget[slot] = req > 0 ? Math.ceil((req * patternLength) / totalStaff) : 0;
-    }
-
-    // Phân loại mã ca
-    const classify = (code: string): 'morning' | 'afternoon' | 'full' => {
-        const hasMorning = /[123]/.test(code);
-        const hasAfternoon = /[456]/.test(code);
-        if (hasMorning && hasAfternoon) return 'full';
-        if (hasAfternoon) return 'afternoon';
-        return 'morning';
-    };
-
-    const codeHours = (code: string) => code.split('').reduce((s, c) => s + (hourConfig[c] || 0), 0);
-
-    // A pattern entry repeats every patternLength days. Compare projected monthly
-    // hours, not one entry's hours with a per-day limit.
-    const maxPatternHours = (maxHoursPerMonth * patternLength) / 30;
-
-    // Greedy: lặp lại cho đến đủ patternLength, mỗi lượt chọn mã ca bù thiếu nhiều nhất
-    const pattern: string[] = [];
-    const slotFilled: { [slot: string]: number } = { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, '6': 0 };
-
-    for (let i = 0; i < patternLength; i++) {
-        let bestCode = validCodes[0];
-        let bestScore = -Infinity;
-
-        for (const code of validCodes) {
-            let score = 0;
-            for (const ch of code) {
-                const deficit = (slotTarget[ch] || 0) - (slotFilled[ch] || 0);
-                score += deficit > 0 ? deficit * 10 : deficit;
-            }
-            // Phạt nếu giờ công trung bình vượt mức
-            const totalHoursSoFar = pattern.reduce((s, c) => s + codeHours(c), 0) + codeHours(code);
-            if (totalHoursSoFar > maxPatternHours) score -= (totalHoursSoFar - maxPatternHours) * 5;
-
-            if (score > bestScore) {
-                bestScore = score;
-                bestCode = code;
-            }
-        }
-
-        pattern.push(bestCode);
-        for (const ch of bestCode) {
-            slotFilled[ch] = (slotFilled[ch] || 0) + 1;
-        }
-    }
-
-    // Sắp xếp xen kẽ: sáng → chiều → full → sáng → chiều → ...
-    const mornings: string[] = [];
-    const afternoons: string[] = [];
-    const fulls: string[] = [];
-    for (const code of pattern) {
-        const type = classify(code);
-        if (type === 'morning') mornings.push(code);
-        else if (type === 'afternoon') afternoons.push(code);
-        else fulls.push(code);
-    }
-
-    const interleaved: string[] = [];
-    let mi = 0, ai = 0, fi = 0;
-    const groups = [mornings, afternoons, fulls];
-    let gi = 0;
-    while (interleaved.length < patternLength) {
-        let added = false;
-        for (let attempt = 0; attempt < 3; attempt++) {
-            const idx = (gi + attempt) % 3;
-            const group = groups[idx];
-            const ptr = idx === 0 ? mi : idx === 1 ? ai : fi;
-            if (ptr < group.length) {
-                interleaved.push(group[ptr]);
-                if (idx === 0) mi++;
-                else if (idx === 1) ai++;
-                else fi++;
-                added = true;
-                gi = idx + 1;
-                break;
-            }
-        }
-        if (!added) break;
-    }
-
-    return interleaved;
-};
+): string[] => suggestRotationPattern({
+    staffCount: totalStaff,
+    requirements,
+    allowedCodes: commonShiftCodes,
+    maxHoursPerMonth,
+    hourConfig,
+    mode: 'match',
+}).pattern;
 
 export const generateBalancingFeedback = (currentStats: MonthlyStats, previousStats: MonthlyStats): BalancingFeedback => {
     const reduced: string[] = [];

@@ -8,6 +8,7 @@ import {
   StaffMember,
   SchedulingRules,
   DailyRequirements,
+  RequirementsByDepartment,
   ScheduleTargets,
   ScheduleHistoryEntry,
   StaffInitialData,
@@ -52,8 +53,9 @@ export function usePhanCaData() {
   const [rules, setRules] = useState<SchedulingRules>(DEFAULT_RULES);
   const [departmentPatterns, setDepartmentPatterns] = useState<{ [key: string]: string[] }>({});
   const [dailyRequirements, setDailyRequirements] = useState<DailyRequirements>(ZERO_REQUIREMENTS);
+  const [requirementsByDept, setRequirementsByDept] = useState<RequirementsByDepartment>({});
   const [busySchedule, setBusySchedule] = useState<BusySchedule>({});
-  const [departmentFilter, setDepartmentFilter] = useState('all');
+  const [departmentFilter, setDepartmentFilter] = useState('');
   const [includeTnInSbh, setIncludeTnInSbh] = useState<boolean>(false);
   const [autoAddWeekendShifts, setAutoAddWeekendShifts] = useState<boolean>(false);
   const [autoAddWeekendShift1, setAutoAddWeekendShift1] = useState<boolean>(false);
@@ -205,6 +207,7 @@ export function usePhanCaData() {
       lastSyncedRef.current[getKey('rules')] = JSON.stringify(savedRules);
       lastSyncedRef.current[getKey('departmentPatterns')] = JSON.stringify(savedPatterns);
       lastSyncedRef.current[getKey('dailyRequirements')] = JSON.stringify(savedReqs);
+      lastSyncedRef.current[getKey('requirementsByDepartment')] = JSON.stringify(loaded.requirementsByDepartment);
       lastSyncedRef.current[getKey('shiftDefinitions')] = JSON.stringify(savedShiftDefs);
       lastSyncedRef.current[scheduleKey] = JSON.stringify(savedSchedule);
       lastSyncedRef.current[historyKey] = JSON.stringify(savedHistory);
@@ -212,8 +215,11 @@ export function usePhanCaData() {
       lastSyncedRef.current[busyScheduleKey] = JSON.stringify(savedBusySchedule);
       setNams(savedNams);
       setNus(savedNus);
-      setDepartmentFilter('all');
+      const allDepts = [...new Set([...savedNams, ...savedNus].map(s => s.department))].sort();
+      if (allDepts.length > 0) setDepartmentFilter(allDepts[0]);
+      else setDepartmentFilter('');
       setDailyRequirements(savedReqs);
+      setRequirementsByDept(loaded.requirementsByDepartment);
       setShiftDefinitions(savedShiftDefs);
       setRules(savedRules);
       setDepartmentPatterns(savedPatterns);
@@ -298,6 +304,7 @@ export function usePhanCaData() {
     idb.saveData(getKey('rules'), rules);
     idb.saveData(getKey('departmentPatterns'), departmentPatterns);
     idb.saveData(getKey('dailyRequirements'), dailyRequirements);
+    idb.saveData(getKey('requirementsByDepartment'), requirementsByDept);
     idb.saveData(getKey('shiftDefinitions'), shiftDefinitions);
     const scheduleKey = getKey(`schedule-${monthYear}`);
     idb.saveData(scheduleKey, staffList);
@@ -309,7 +316,7 @@ export function usePhanCaData() {
     idb.saveData(unresolvedKey, unresolvedConflicts);
     const uiState = { monthYear, startDay, duration, includeTnInSbh, autoAddWeekendShifts, autoAddWeekendShift1, sbhGenderBoost, lastSupermarket: currentSupermarket };
     idb.saveData('uiState', uiState);
-  }, [nams, nus, rules, departmentPatterns, dailyRequirements, staffList, busySchedule, scheduleHistory, monthYear, isDbLoaded, isDataLoadedForSupermarket, startDay, duration, includeTnInSbh, autoAddWeekendShifts, autoAddWeekendShift1, sbhGenderBoost, currentSupermarket, getKey, unresolvedConflicts]);
+  }, [nams, nus, rules, departmentPatterns, dailyRequirements, requirementsByDept, staffList, busySchedule, scheduleHistory, monthYear, isDbLoaded, isDataLoadedForSupermarket, startDay, duration, includeTnInSbh, autoAddWeekendShifts, autoAddWeekendShift1, sbhGenderBoost, currentSupermarket, getKey, unresolvedConflicts]);
 
   // Hiệu ứng tự động đồng bộ đám mây (debounced 3s)
   useEffect(() => {
@@ -333,6 +340,7 @@ export function usePhanCaData() {
       await syncIfChanged(getKey('rules'), rules);
       await syncIfChanged(getKey('departmentPatterns'), departmentPatterns);
       await syncIfChanged(getKey('dailyRequirements'), dailyRequirements);
+      await syncIfChanged(getKey('requirementsByDepartment'), requirementsByDept);
       await syncIfChanged(getKey('shiftDefinitions'), shiftDefinitions);
       await syncIfChanged(getKey(`schedule-${monthYear}`), staffList);
       await syncIfChanged(getKey(`history-${monthYear}`), scheduleHistory);
@@ -340,7 +348,7 @@ export function usePhanCaData() {
       await syncIfChanged(getKey(`unresolved-${monthYear}`), unresolvedConflicts);
     }, 3000);
     return () => clearTimeout(timer);
-  }, [nams, nus, rules, departmentPatterns, dailyRequirements, staffList, busySchedule, scheduleHistory, monthYear, isDbLoaded, isDataLoadedForSupermarket, startDay, duration, includeTnInSbh, autoAddWeekendShifts, autoAddWeekendShift1, sbhGenderBoost, currentSupermarket, getKey, unresolvedConflicts, user, db, supermarkets]);
+  }, [nams, nus, rules, departmentPatterns, dailyRequirements, requirementsByDept, staffList, busySchedule, scheduleHistory, monthYear, isDbLoaded, isDataLoadedForSupermarket, startDay, duration, includeTnInSbh, autoAddWeekendShifts, autoAddWeekendShift1, sbhGenderBoost, currentSupermarket, getKey, unresolvedConflicts, user, db, supermarkets]);
 
   // Realtime giữa các thiết bị (2026-10-14). Trước đây Phân Ca chỉ lấy Cloud lúc mở tab: 2 máy cùng mở thì máy kia
   // không thấy thay đổi, và lần sửa kế tiếp của máy kia đẩy NGUYÊN khoá (bản cũ) đè mất bản mới. Nay mỗi khoá đang xem
@@ -355,6 +363,7 @@ export function usePhanCaData() {
       [getKey('rules')]: { value: rules, set: setRules as (v: never) => void },
       [getKey('departmentPatterns')]: { value: departmentPatterns, set: setDepartmentPatterns as (v: never) => void },
       [getKey('dailyRequirements')]: { value: dailyRequirements, set: setDailyRequirements as (v: never) => void },
+      [getKey('requirementsByDepartment')]: { value: requirementsByDept, set: setRequirementsByDept as (v: never) => void },
       [getKey('shiftDefinitions')]: { value: shiftDefinitions, set: setShiftDefinitions as (v: never) => void },
       [getKey(`schedule-${monthYear}`)]: { value: staffList, set: setStaffList as (v: never) => void },
       [getKey(`history-${monthYear}`)]: { value: scheduleHistory, set: setScheduleHistory as (v: never) => void },
@@ -368,7 +377,7 @@ export function usePhanCaData() {
     if (hydratedScope !== scope) return;
     const keys = [
       'meta_supermarkets', getKey('nams'), getKey('nus'), getKey('rules'), getKey('departmentPatterns'),
-      getKey('dailyRequirements'), getKey('shiftDefinitions'), getKey(`schedule-${monthYear}`),
+      getKey('dailyRequirements'), getKey('requirementsByDepartment'), getKey('shiftDefinitions'), getKey(`schedule-${monthYear}`),
       getKey(`history-${monthYear}`), getKey(`busySchedule-${monthYear}`), getKey(`unresolved-${monthYear}`),
     ];
     const unsubs = keys.map(key => subscribeScheduleDoc(db, user, key, (data, updatedAt) => {
@@ -406,13 +415,15 @@ export function usePhanCaData() {
       setScheduleHistory([]);
       setUnresolvedConflicts([]);
       setDailyRequirements(ZERO_REQUIREMENTS);
-      setDepartmentFilter('all');
+      setRequirementsByDept({});
+      setDepartmentFilter('');
       setShiftDefinitions(DEFAULT_SHIFT_DEFINITIONS);
       // Clear DB explicitly to be safe
       await idb.saveData(getKey('nams'), []);
       await idb.saveData(getKey('nus'), []);
       await idb.saveData(getKey('departmentPatterns'), {});
       await idb.saveData(getKey('dailyRequirements'), ZERO_REQUIREMENTS);
+      await idb.saveData(getKey('requirementsByDepartment'), {});
       await idb.saveData(getKey('shiftDefinitions'), DEFAULT_SHIFT_DEFINITIONS);
       await idb.saveData(getKey(`schedule-${monthYear}`), []);
       await idb.saveData(getKey(`busySchedule-${monthYear}`), {});
@@ -456,6 +467,7 @@ export function usePhanCaData() {
     rules, setRules,
     departmentPatterns, setDepartmentPatterns,
     dailyRequirements, setDailyRequirements,
+    requirementsByDept, setRequirementsByDept,
     busySchedule, setBusySchedule,
     departmentFilter, setDepartmentFilter,
     includeTnInSbh, setIncludeTnInSbh,

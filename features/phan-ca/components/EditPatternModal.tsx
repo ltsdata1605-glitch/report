@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { AppIcon } from '../../../components/shared/ui/icon/AppIcon';
-import { HOURS_CONFIG } from '../constants';
+import { HOURS_CONFIG, ZERO_REQUIREMENTS } from '../constants';
 import * as idb from '../db/idb';
-import { DailyRequirements, SchedulingRules, ShiftDefinitions, StaffInitialData } from '../types';
+import { DailyRequirements, RequirementsByDepartment, SchedulingRules, ShiftDefinitions, StaffInitialData } from '../types';
 import { Modal } from '../../../components/shared/ui/Modal';
 import { Button } from '../../../components/shared/ui/Button';
 import { Input } from '../../../components/shared/ui/Input';
@@ -10,7 +10,7 @@ import { Select } from '../../../components/shared/ui/Select';
 import { Checkbox } from '../../../components/shared/ui/Checkbox';
 import { EmptyState } from '../../../components/shared/ui/EmptyState';
 import { toast } from '../../../components/shared/ui/toast';
-import { validatePattern } from '../utils/patternValidation';
+import { normalizePatternCode, validatePattern } from '../utils/patternValidation';
 import AiSuggestPatternModal from './AiSuggestPatternModal';
 
 interface EditPatternModalProps {
@@ -19,14 +19,15 @@ interface EditPatternModalProps {
   onClose: () => void;
   onSave: (newPatterns: { [key: string]: string[] }) => void;
   staffCountByDept: { [key: string]: number };
-  dailyRequirements: DailyRequirements | null;
-  onRequirementsUpdate: (reqs: DailyRequirements) => void;
+  /** Yêu cầu hiện hành của 1 bộ phận (riêng bộ phận → bản chung cũ cho All In One → null). */
+  getRequirement: (department: string) => DailyRequirements | null;
+  /** Ghi Yêu cầu của các bộ phận đã sửa trong hộp thoại (chỉ khi bấm Lưu và mẫu ca hợp lệ). */
+  onRequirementsUpdate: (byDepartment: RequirementsByDepartment) => void;
   shiftDefinitions: ShiftDefinitions;
   onShiftDefinitionsUpdate: (sd: ShiftDefinitions) => void;
   nams: StaffInitialData[];
   nus: StaffInitialData[];
   rules: SchedulingRules;
-  departmentRequirementsKey: string;
 }
 
 interface PreviewStats {
@@ -35,12 +36,15 @@ interface PreviewStats {
 }
 
 
-const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, allDepartments, onClose, onSave, staffCountByDept, dailyRequirements, onRequirementsUpdate, shiftDefinitions, onShiftDefinitionsUpdate, nams, nus, rules, departmentRequirementsKey }) => {
+const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, allDepartments, onClose, onSave, staffCountByDept, getRequirement, onRequirementsUpdate, shiftDefinitions, onShiftDefinitionsUpdate, nams, nus, rules }) => {
   const [patternsByDept, setPatternsByDept] = useState(currentPatterns);
   const [selectedDept, setSelectedDept] = useState<string>(allDepartments[0] || '');
   const [previewStats, setPreviewStats] = useState<PreviewStats | null>(null);
   const [showHelp, setShowHelp] = useState(false);
+  // Yêu cầu đang sửa trong hộp thoại, theo bộ phận. Chỉ bộ phận nào người dùng ĐÃ SỬA mới được ghi ra khi Lưu
+  // (bản cũ đẩy Yêu cầu của bộ phận đang chọn thành Yêu cầu chung cho mọi bộ phận, và lưu nháp vào IndexedDB không theo siêu thị).
   const [departmentRequirements, setDepartmentRequirements] = useState<{ [key: string]: DailyRequirements }>({});
+  const [editedDepartments, setEditedDepartments] = useState<string[]>([]);
   const [onboardingStep, setOnboardingStep] = useState(0);
   const [isAiModalOpen, setIsAiModalOpen] = useState(false);
 
@@ -52,18 +56,12 @@ const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, al
             if (!hasSeen) {
                 setShowHelp(true);
             }
-            const savedReqs = await idb.loadData<{ [key: string]: DailyRequirements }>(departmentRequirementsKey);
-            if (savedReqs) {
-                // Merge thay vì ghi đè toàn bộ: tránh xoá mất giá trị bộ phận đang chọn
-                // nếu nó vừa được khởi tạo từ dailyRequirements trước khi promise này resolve.
-                setDepartmentRequirements(prev => ({ ...savedReqs, ...prev }));
-            }
         } catch (error) {
             console.error("Failed to load initial data for pattern modal:", error);
         }
     };
     checkFirstVisit();
-  }, [departmentRequirementsKey]);
+  }, []);
 
   useEffect(() => {
     if ((!selectedDept || !allDepartments.includes(selectedDept)) && allDepartments.length > 0) {
@@ -81,19 +79,15 @@ const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, al
   }, [selectedDept, currentPatterns]);
 
 
-  // Khởi tạo (một lần) "Yêu Cầu" của bộ phận đang chọn từ dailyRequirements dùng chung,
-  // nếu bộ phận đó chưa có dữ liệu cục bộ trong modal. Cố ý CHỈ chạy một lần cho mỗi
-  // bộ phận (guard bằng !departmentRequirements[selectedDept]) — không đồng bộ liên tục
-  // theo dailyRequirements nữa, vì trước đây việc này tạo vòng lặp 2 chiều với effect
-  // "đẩy ra ngoài" cũ, khiến số ở ô Yêu Cầu nhảy liên tục khi gõ/đổi bộ phận.
+  // Khởi tạo (một lần cho mỗi bộ phận) "Yêu Cầu" của bộ phận đang chọn từ Yêu cầu hiện hành của CHÍNH bộ phận đó.
   useEffect(() => {
-    if (selectedDept && dailyRequirements && !departmentRequirements[selectedDept]) {
+    if (selectedDept && !departmentRequirements[selectedDept]) {
         setDepartmentRequirements(prev => ({
             ...prev,
-            [selectedDept]: dailyRequirements
+            [selectedDept]: { ...ZERO_REQUIREMENTS, ...(getRequirement(selectedDept) ?? {}) }
         }));
     }
-  }, [dailyRequirements, selectedDept, departmentRequirements]);
+  }, [selectedDept, departmentRequirements, getRequirement]);
 
 
   useEffect(() => {
@@ -196,17 +190,16 @@ const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, al
 
     if (cleanValue >= 0 && selectedDept) {
         const newDeptReqs = {
-            ...(departmentRequirements[selectedDept] || dailyRequirements || {}),
+            ...(departmentRequirements[selectedDept] || getRequirement(selectedDept) || ZERO_REQUIREMENTS),
             [slot]: cleanValue
         };
 
-        // Chỉ cập nhật state cục bộ của modal khi gõ. Việc đẩy ra App state (dùng chung
-        // với DailyStatsTable) chỉ xảy ra khi bấm "Lưu Thay Đổi" (xem handleSave) — tránh
-        // ghi đè dailyRequirements liên tục theo từng phím gõ / mỗi lần đổi bộ phận.
+        // Chỉ cập nhật state cục bộ của modal khi gõ; ghi ra ngoài khi bấm "Lưu Thay Đổi" (handleSave).
         setDepartmentRequirements(prev => ({
             ...prev,
             [selectedDept]: newDeptReqs
         }));
+        setEditedDepartments(prev => prev.includes(selectedDept) ? prev : [...prev, selectedDept]);
     }
   };
 
@@ -228,8 +221,10 @@ const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, al
         toast.error(validationErrors.join(' '));
         return;
     }
-    if (selectedDept && departmentRequirements[selectedDept]) {
-        onRequirementsUpdate(departmentRequirements[selectedDept]);
+    if (editedDepartments.length > 0) {
+        onRequirementsUpdate(Object.fromEntries(editedDepartments
+            .filter(dept => departmentRequirements[dept])
+            .map(dept => [dept, departmentRequirements[dept]])));
     }
     // Hành động chính (đóng modal + lưu mẫu ca) phải chạy ngay, không chờ IndexedDB —
     // trước đây await idb.saveData() không có try/catch khiến nút bấm "im re" nếu ghi lỗi/kẹt.
@@ -238,21 +233,20 @@ const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, al
     if (showHelp) {
         idb.saveData('hasSeenPatternHelp', true).catch(err => console.error('Lỗi khi lưu hasSeenPatternHelp:', err));
     }
-    idb.saveData(departmentRequirementsKey, departmentRequirements).catch(err => console.error('Lỗi khi lưu departmentPatternRequirements:', err));
   };
 
   const handleClose = () => {
     if (showHelp) {
         idb.saveData('hasSeenPatternHelp', true).catch(err => console.error('Lỗi khi lưu hasSeenPatternHelp:', err));
     }
-    idb.saveData(departmentRequirementsKey, departmentRequirements).catch(err => console.error('Lỗi khi lưu departmentPatternRequirements:', err));
     onClose();
   };
 
 
   const patternsForSelectedDept = patternsByDept[selectedDept] || [];
   const SHIFTS = [1, 2, 3, 4, 5, 6];
-  const reqsForAi = departmentRequirements[selectedDept] || dailyRequirements;
+  const reqsForAi = departmentRequirements[selectedDept] || getRequirement(selectedDept) || ZERO_REQUIREMENTS;
+  const currentCodes = [...new Set(patternsForSelectedDept.map(code => normalizePatternCode(code)).filter((code): code is string => !!code))];
 
   return (
     <>
@@ -524,6 +518,7 @@ const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, al
             nus={nus}
             dailyRequirements={reqsForAi}
             rules={rules}
+            currentCodes={currentCodes}
         />
     )}
     </>

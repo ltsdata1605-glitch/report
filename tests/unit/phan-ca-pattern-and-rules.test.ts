@@ -23,15 +23,15 @@ describe('Phân Ca — chuẩn hóa quy tắc và mẫu ca xoay', () => {
     expect(result.errors).toHaveLength(3);
   });
 
-  it('tạo mẫu xác định dùng hourConfig tùy chỉnh và mã hợp lệ', () => {
+  it('tạo mẫu xác định: dài đúng số NV, chỉ mã hợp lệ, khớp Yêu cầu', () => {
     const pattern = generateDeterministicPattern(
       4,
       { '1': 2, '2': 0, '3': 0, '4': 2, '5': 0, '6': 0 },
-      ['123', '456'],
+      ['123', '456', 'OFF', '1123'],
       208,
       { '1': 8, '2': 0, '3': 0, '4': 1, '5': 0, '6': 0 },
     );
-    expect(pattern).toHaveLength(2);
-    expect(pattern.every(code => code === '123' || code === '456')).toBe(true);
+    expect(pattern).toHaveLength(4);
+    expect([...pattern].sort()).toEqual(['123', '123', '456', '456']);
   });
 });

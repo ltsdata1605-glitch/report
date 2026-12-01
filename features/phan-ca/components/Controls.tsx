@@ -151,7 +151,6 @@ const Controls: React.FC<ControlsProps> = ({
                 onChange={(e) => setDepartmentFilter(e.target.value)}
                 disabled={isDisabled}
             >
-                <option value="all">Tất cả bộ phận</option>
                 {departments.length === 0 && <option>...</option>}
                 {departments.map(dep => (
                     <option key={dep} value={dep}>

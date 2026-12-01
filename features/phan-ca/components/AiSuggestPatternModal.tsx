@@ -1,5 +1,5 @@
 
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { DailyRequirements, SchedulingRules, StaffInitialData } from '../types';
 import { Modal } from '../../../components/shared/ui/Modal';
 import { Button } from '../../../components/shared/ui/Button';
@@ -8,10 +8,11 @@ import { Select } from '../../../components/shared/ui/Select';
 import { Textarea } from '../../../components/shared/ui/Textarea';
 import { getErrorMessage } from '../../../utils/dataUtils';
 import { useAuth } from '../../../contexts/AuthContext';
+import { Tabs } from '../../../components/shared/ui/Tabs';
 import { HOURS_CONFIG, KHO_TN_MIN_GAP_DAYS, GH_MIN_GAP_DAYS } from '../constants';
 import { suggestShiftPattern } from '../services/geminiService';
-import { generateDeterministicPattern } from '../utils/scheduleUtils';
 import { validatePattern } from '../utils/patternValidation';
+import { suggestRotationPattern, evaluateRotationPattern, roleCodeMinimums, type PatternMode, type PatternSuggestion } from '../utils/patternOptimizer';
 
 interface AiSuggestPatternModalProps {
   onClose: () => void;
@@ -21,7 +22,12 @@ interface AiSuggestPatternModalProps {
   nus: StaffInitialData[];
   dailyRequirements: DailyRequirements;
   rules: SchedulingRules;
+  /** Mã ca đang có trong mẫu của bộ phận — làm danh sách "ca thường dùng" mặc định (gợi ý dùng đúng các ca cửa hàng đang chạy). */
+  currentCodes?: string[];
 }
+
+const DEFAULT_COMMON_SHIFTS = '123, 456, 2345, 12, 56, 23, 45';
+const SLOT_KEYS = ['1', '2', '3', '4', '5', '6'];
 
 type SpecialShiftRole = 'kho' | 'tn' | 'gh';
 
@@ -32,7 +38,7 @@ const rulesToShiftList = (roleRules: { [shiftCode: string]: number }): { code: s
     return entries.length > 0 ? entries.map(([code, count]) => ({ code, count })) : [{ code: '', count: 1 }];
 };
 
-const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, onApply, departmentName, nams, nus, dailyRequirements, rules }) => {
+const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, onApply, departmentName, nams, nus, dailyRequirements, rules, currentCodes }) => {
     const { functions } = useAuth();
     const initialStaffInDept = useMemo(() => {
         const namCount = nams.filter(n => n.department === departmentName).length;
@@ -54,22 +60,48 @@ const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, 
     const [numNam, setNumNam] = useState(initialStaffInDept.namCount);
     const [numNu, setNumNu] = useState(initialStaffInDept.nuCount);
 
-    // Cập nhật mặc định danh sách ca thường dùng
-    const [commonShifts, setCommonShifts] = useState('123, 456, 2345, 23, 45, 1235, 2456');
+    // Mặc định = các mã ca bộ phận đang dùng (vd 123, 456, 2345, 12, 56, 23, 45) — mẫu cũ của modal ('…1235, 2456') thiếu 12/56 nên
+    // không thể vừa đủ khung 5 vừa không dư khung 4 (đo 2026-12-01: 8/15/15/17/17/8 so với Yêu cầu 8/13/12/12/17/8).
+    const [commonShifts, setCommonShifts] = useState(() => (currentCodes && currentCodes.length > 0 ? currentCodes.join(', ') : DEFAULT_COMMON_SHIFTS));
     const [slotRequirements, setSlotRequirements] = useState(dailyRequirements);
 
     // State cho bảng quy đổi giờ công
     const [hourConfig, setHourConfig] = useState<{ [key: string]: number }>({ ...HOURS_CONFIG });
 
+    // 'match' = khớp Yêu cầu, ít dư nhất · 'hours' = dùng giờ công tới gần trần, phần dư rải theo tỉ lệ Yêu cầu.
+    const [mode, setMode] = useState<PatternMode>('match');
+    const [expectedAbsent, setExpectedAbsent] = useState(0);
     const [isLoading, setIsLoading] = useState(false);
     const [suggestion, setSuggestion] = useState<string[] | null>(null);
+    const [source, setSource] = useState<'quick' | 'ai' | null>(null);
+    const [optimized, setOptimized] = useState<PatternSuggestion | null>(null);
     const [feasibilityWarnings, setFeasibilityWarnings] = useState<string[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
 
+    const totalStaff = numNam + numNu;
+    const roleMinimums = useMemo(() => roleCodeMinimums({
+        kho: Object.fromEntries(specialShifts.kho.shifts.filter(x => x.code.trim()).map(x => [x.code.trim(), x.count])),
+        tn: Object.fromEntries(specialShifts.tn.shifts.filter(x => x.code.trim()).map(x => [x.code.trim(), x.count])),
+        gh: Object.fromEntries(specialShifts.gh.shifts.filter(x => x.code.trim()).map(x => [x.code.trim(), x.count])),
+    }), [specialShifts]);
+    const allowedCodeList = useMemo(() => [...new Set([...commonShifts.split(',').map(x => x.trim()).filter(Boolean), ...Object.keys(roleMinimums)])], [commonShifts, roleMinimums]);
+    const evaluation = useMemo(() => suggestion ? evaluateRotationPattern(suggestion, totalStaff, slotRequirements, hourConfig, 30) : null,
+        [suggestion, totalStaff, slotRequirements, hourConfig]);
+    const runOptimizer = useCallback(() => suggestRotationPattern({
+        staffCount: totalStaff,
+        requirements: slotRequirements,
+        allowedCodes: allowedCodeList,
+        maxHoursPerMonth: maxHours,
+        mode,
+        hourConfig,
+        expectedAbsentPerDay: expectedAbsent,
+        minCodeCounts: roleMinimums,
+    }), [totalStaff, slotRequirements, allowedCodeList, maxHours, mode, hourConfig, expectedAbsent, roleMinimums]);
+
     const validateSuggestion = useCallback((candidate: unknown[]): string[] => {
-        const allowedCodes = commonShifts.split(',').map(s => s.trim()).filter(Boolean);
-        const expectedLength = Math.ceil((numNam + numNu) / 2);
+        const allowedCodes = allowedCodeList;
+        const expectedLength = totalStaff;
         const result = validatePattern(candidate, { allowedCodes, expectedLength });
         if (result.errors.length > 0) {
             setError(result.errors.join(' '));
@@ -77,7 +109,7 @@ const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, 
         }
         setError(null);
         return result.pattern.length > 0 ? result.pattern : [];
-    }, [commonShifts, numNam, numNu]);
+    }, [allowedCodeList, totalStaff]);
 
     // Ước lượng nhanh xem mẫu ca AI trả về có đủ "nguyên liệu" (số lượng nhân sự, độ phủ ca)
     // để thuật toán phân ca thật (scheduleService.ts/scheduleUtils.ts) đáp ứng các ràng buộc
@@ -90,28 +122,7 @@ const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, 
         const totalStaff = numNam + numNu;
         if (totalStaff === 0 || pattern.length === 0) return warnings;
 
-        // 1. Độ dài mẫu ca có đúng 1/2 tổng nhân sự như yêu cầu không
-        const idealLength = Math.ceil(totalStaff / 2);
-        if (pattern.length !== idealLength) {
-            warnings.push(`Độ dài mẫu ca (${pattern.length}) khác 1/2 tổng nhân sự lý tưởng (${idealLength}) — vòng xoay có thể không đều.`);
-        }
-
-        // 2. Yêu cầu nhân sự tối thiểu/ca (theo tỉ lệ mã ca xuất hiện trong mẫu)
-        const slotCounts: { [key: string]: number } = { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, '6': 0 };
-        pattern.forEach(code => {
-            for (const ch of code) {
-                if (slotCounts[ch] !== undefined) slotCounts[ch]++;
-            }
-        });
-        (['1', '2', '3', '4', '5', '6'] as const).forEach(slot => {
-            const required = slotRequirements[slot] || 0;
-            if (required <= 0) return;
-            const avgCount = Math.round((slotCounts[slot] / pattern.length) * totalStaff);
-            if (avgCount < required) {
-                warnings.push(`Ca ${slot}: mẫu ca cho trung bình ~${avgCount} người/ngày, thấp hơn yêu cầu tối thiểu ${required} người.`);
-            }
-        });
-
+        // Độ phủ từng khung so với Yêu cầu: xem bảng "Dự kiến" (tính đúng như bộ xếp lịch, không ước lượng).
         // 3. Giao Hàng: đủ Nam để giãn cách GH_MIN_GAP_DAYS ngày/lần (giả định xoay vòng đều)
         const ghPerDay = specialShifts.gh.shifts.reduce((sum, s) => sum + (s.count || 0), 0);
         if (ghPerDay > 0) {
@@ -154,7 +165,7 @@ const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, 
         }
 
         return warnings;
-    }, [numNam, numNu, specialShifts, slotRequirements]);
+    }, [numNam, numNu, specialShifts]);
 
     const handleSpecialShiftChange = (role: SpecialShiftRole, index: number, field: 'code' | 'count', value: string) => {
         const updatedRole = { ...specialShifts[role] };
@@ -229,62 +240,44 @@ const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, 
         setError(null);
         setSuggestion(null);
         setFeasibilityWarnings([]);
+        setSource(null);
 
-        // Tính độ dài pattern lý tưởng: 1/2 tổng nhân sự
         const totalStaff = numNam + numNu;
-        const idealPatternLength = Math.ceil(totalStaff / 2);
+        if (totalStaff <= 0) {
+            setError('Cần nhập số nhân sự.');
+            setIsLoading(false);
+            return;
+        }
+        // Phương án tối ưu (thuật toán) để so — AI hay "sáng tạo" ra mẫu dư/thiếu, nên luôn đặt cạnh nhau.
+        const reference = runOptimizer();
+        setOptimized(reference);
+        const hourText = SLOT_KEYS.map(k => `khung ${k} = ${hourConfig[k] ?? 0}h`).join(', ');
+        const reqText = SLOT_KEYS.map(k => `khung ${k}: ${slotRequirements[k] || 0} người`).join('; ');
+        const roleText = Object.entries(roleMinimums).map(([code, n]) => `${n} mục "${code}"`).join(', ') || 'không có';
+        const objective = mode === 'match'
+            ? 'Số mục chứa mỗi khung PHẢI ≥ Yêu cầu của khung đó, và DƯ CÀNG ÍT CÀNG TỐT (không lấp thêm giờ công khi đã đủ).'
+            : `Số mục chứa mỗi khung PHẢI ≥ Yêu cầu; dùng thêm giờ công tới gần ${maxHours}h/người/tháng, phần dư chia THEO TỈ LỆ Yêu cầu các khung.`;
+        const prompt = `Bạn là chuyên gia xếp ca cho siêu thị điện máy. Hãy tạo MẪU CA XOAY cho bộ phận "${departmentName}" có ${totalStaff} nhân viên (Nam ${numNam}, Nữ ${numNu}).
 
-        // Sử dụng hourConfig từ state thay vì HOURS_CONFIG hằng số
-        const prompt = `Bạn là một chuyên gia lập lịch làm việc cho siêu thị. Hãy tạo ra một danh sách "Ca Xoay" (chuỗi các mã ca) tối ưu cho bộ phận "${departmentName}" dựa trên các yêu cầu sau.
+CÁCH HỆ THỐNG DÙNG MẪU (quan trọng): mẫu có ĐÚNG ${totalStaff} mục; ngày d nhân viên thứ i làm mục (i + d) mod ${totalStaff}. Vì vậy MỖI NGÀY MỖI MỤC CÓ ĐÚNG 1 NGƯỜI, và số người có mặt ở khung k = số mục có chứa chữ số k.
+Khung giờ và giờ công: ${hourText}. Mã ca là chuỗi chữ số khung, vd "123" = 08:00–15:00.
+Yêu cầu số người có mặt mỗi ngày: ${reqText}.${expectedAbsent > 0 ? ` Mỗi ngày dự kiến ${expectedAbsent} người nghỉ — cần dư đúng chừng ấy để ngày có người nghỉ vẫn đủ.` : ''}
 
-**Bối cảnh:**
-- Tổng số nhân viên: ${totalStaff} (Nam: ${numNam}, Nữ: ${numNu})
-- Giờ công tối đa mỗi nhân viên/tháng: ${maxHours} giờ.
-- **Bảng quy đổi giờ công (BẮT BUỘC):** ${JSON.stringify(hourConfig)}
-- **Định nghĩa Ca:**
-  - Ca Sáng: Bao gồm các ca CHỈ chứa số 1, 2, hoặc 3 (Ví dụ: 123, 12, 23...).
-  - Ca Chiều: Bao gồm các ca CHỈ chứa số 4, 5, hoặc 6 (Ví dụ: 456, 45, 56...).
-  - Ca Full/Gãy: Bao gồm các ca chứa CẢ số thuộc nhóm sáng (1,2,3) VÀ số thuộc nhóm chiều (4,5,6) (Ví dụ: 2345, 12356, 1256...).
-- Các mã ca thường dùng có thể sử dụng: ${commonShifts}
-- Số lượng nhân sự tối thiểu cần có mặt tại mỗi khung giờ trong ngày:
-  - Ca 1: ${slotRequirements['1']} người
-  - Ca 2: ${slotRequirements['2']} người
-  - Ca 3: ${slotRequirements['3']} người
-  - Ca 4: ${slotRequirements['4']} người
-  - Ca 5: ${slotRequirements['5']} người
-  - Ca 6: ${slotRequirements['6']} người
+MỤC TIÊU theo thứ tự ưu tiên:
+1. ${objective}
+2. Giờ công trung bình mỗi người/tháng (30 ngày) ≤ ${maxHours}h.
+3. Bắt buộc có ít nhất: ${roleText} (để gán Kho/Thu Ngân/Giao Hàng mà không làm lệch số người).
+4. Chỉ dùng các mã: ${allowedCodeList.join(', ')}. TUYỆT ĐỐI KHÔNG dùng "OFF" (ngày nghỉ hệ thống tự xử lý).
+5. Thứ tự các mục: một người đi qua các mục liền nhau theo ngày, nên tránh mục kết thúc 21:30 ngay trước mục bắt đầu 08:00 (nghỉ < 12 tiếng), xen kẽ ca sáng/chiều.
 
-**Yêu cầu về ca đặc biệt:**
-- **Kho:**
-  - Yêu cầu giới tính: ${specialShifts.kho.gender === 'All' ? 'Không yêu cầu' : specialShifts.kho.gender}
-  - Ca cần xếp: ${JSON.stringify(specialShifts.kho.shifts.reduce((obj, item) => ({...obj, [item.code]: item.count}), {}))}
-- **Thu Ngân:**
-  - Yêu cầu giới tính: ${specialShifts.tn.gender === 'All' ? 'Không yêu cầu' : specialShifts.tn.gender}
-  - Ca cần xếp: ${JSON.stringify(specialShifts.tn.shifts.reduce((obj, item) => ({...obj, [item.code]: item.count}), {}))}
-- **Giao Hàng:**
-  - Yêu cầu giới tính: ${specialShifts.gh.gender === 'All' ? 'Không yêu cầu' : specialShifts.gh.gender}
-  - Ca cần xếp: ${JSON.stringify(specialShifts.gh.shifts.reduce((obj, item) => ({...obj, [item.code]: item.count}), {}))}
-
-**Mục tiêu quan trọng nhất (phải tuân thủ NGHIÊM NGẶT):**
-1.  **TUYỆT ĐỐI KHÔNG SỬ DỤNG MÃ "OFF":** Danh sách ca xoay này KHÔNG được chứa ngày nghỉ (OFF). Ngày nghỉ sẽ được hệ thống tự động chèn sau.
-2.  **Độ dài chuỗi ca xoay:** BẮT BUỘC phải bằng chính xác **${idealPatternLength}** ca (bằng 1/2 tổng số nhân viên). Nếu danh sách ca thường dùng không đủ, hãy lặp lại chúng sao cho đủ số lượng.
-3.  **Nhịp điệu sắp xếp (RẤT QUAN TRỌNG):** Hãy sắp xếp các ca theo thứ tự lặp lại như sau:
-    **Ca Sáng -> Ca Chiều -> Ca Full/Gãy -> Ca Sáng -> Ca Chiều...**
-    Ví dụ mong muốn: 123 -> 45 -> 2345 -> 23 -> 456...
-4.  **Logic Giao Hàng (GH):** Trong chuỗi ca xoay PHẢI có đủ các mã ca có thể làm Giao Hàng để đảm bảo mỗi ngày đều có thể phân công ít nhất 1 người Nam làm GH.
-5.  **Logic Kho/Thu Ngân:** Phải có đủ các mã ca đặc biệt (Kho, Thu Ngân) trong chuỗi để hệ thống có thể gán vai trò này cho nhân viên mà không cần đổi ca.
-6.  **Cân bằng giờ công:** Tổng giờ công trung bình phải đảm bảo không vượt quá Max Hours khi nhân lên 30 ngày.
-
-Hãy trả về kết quả dưới dạng JSON với định dạng sau:
-{
-  "ca_xoay": ["mã ca 1", "mã ca 2", ...]
-}`;
+Trả về JSON đúng định dạng: {"ca_xoay": ["mã ca", ...]} với đúng ${totalStaff} phần tử.`;
 
         try {
             const caXoay = await suggestShiftPattern(functions, prompt);
             const validPattern = validateSuggestion(caXoay);
             if (validPattern.length === 0) return;
             setSuggestion(validPattern);
+            setSource('ai');
             setFeasibilityWarnings(checkFeasibility(validPattern));
         } catch (e: unknown) {
             console.error(e);
@@ -292,29 +285,41 @@ Hãy trả về kết quả dưới dạng JSON với định dạng sau:
         } finally {
             setIsLoading(false);
         }
-    }, [functions, departmentName, numNam, numNu, maxHours, commonShifts, slotRequirements, specialShifts, hourConfig, checkFeasibility]);
+    }, [functions, departmentName, numNam, numNu, maxHours, slotRequirements, hourConfig, roleMinimums, mode, expectedAbsent, allowedCodeList, runOptimizer, validateSuggestion, checkFeasibility]);
 
     const handleGenerateDeterministic = useCallback(() => {
         setError(null);
         setSuggestion(null);
         setFeasibilityWarnings([]);
-
-        const totalStaff = numNam + numNu;
-        const codes = commonShifts.split(',').map(s => s.trim()).filter(Boolean);
-        if (totalStaff <= 0 || codes.length === 0) {
+        if (numNam + numNu <= 0 || allowedCodeList.length === 0) {
             setError('Cần nhập số nhân sự và danh sách ca thường dùng.');
             return;
         }
-
-        const result = generateDeterministicPattern(totalStaff, slotRequirements, codes, maxHours, hourConfig);
-        if (result.length === 0) {
-            setError('Không thể sinh mẫu ca — kiểm tra lại danh sách ca thường dùng.');
+        const result = runOptimizer();
+        setOptimized(result);
+        if (result.pattern.length === 0) {
+            setError(result.warnings[0] || 'Không thể sinh mẫu ca — kiểm tra lại danh sách ca thường dùng.');
             return;
         }
+        setSuggestion(result.pattern);
+        setSource('quick');
+        setFeasibilityWarnings([...result.warnings, ...checkFeasibility(result.pattern)]);
+    }, [numNam, numNu, allowedCodeList, runOptimizer, checkFeasibility]);
 
-        setSuggestion(result);
-        setFeasibilityWarnings(checkFeasibility(result));
-    }, [numNam, numNu, commonShifts, slotRequirements, maxHours, hourConfig, checkFeasibility]);
+    // Mở hộp là tính ngay mẫu khớp Yêu cầu (vài chục ms) — người dùng thấy bảng Yêu cầu/Dự kiến tức thì; đổi mục tiêu hoặc dự phòng
+    // người nghỉ thì tính lại (trừ khi đang xem kết quả AI). Sửa các ô khác thì bấm "Tính lại mẫu".
+    const generateRef = useRef(handleGenerateDeterministic);
+    generateRef.current = handleGenerateDeterministic;
+    const sourceRef = useRef(source);
+    sourceRef.current = source;
+    useEffect(() => {
+        if (sourceRef.current !== 'ai') generateRef.current();
+    }, [mode, expectedAbsent]);
+
+    /** AI lệch Yêu cầu nhiều hơn phương án tối ưu → nói rõ và cho đổi sang phương án tối ưu bằng 1 lần bấm. */
+    const aiWorseThanOptimized = source === 'ai' && evaluation && optimized?.evaluation
+        && (evaluation.personSlotsUnder > optimized.evaluation.personSlotsUnder
+            || (evaluation.personSlotsUnder === optimized.evaluation.personSlotsUnder && evaluation.personSlotsOver > optimized.evaluation.personSlotsOver));
 
     const renderSpecialShiftConfig = (role: SpecialShiftRole, title: string) => (
         <div className="p-3 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">
@@ -362,8 +367,8 @@ Hãy trả về kết quả dưới dạng JSON với định dạng sau:
             footer={
                 <div className="flex justify-end gap-3">
                     <Button variant="secondary" onClick={onClose}>Hủy</Button>
-                    <Button variant="secondary" onClick={handleGenerateDeterministic}>Tạo Nhanh</Button>
-                    <Button onClick={handleGenerate} isLoading={isLoading}>Tạo Gợi Ý AI</Button>
+                    <Button variant="secondary" onClick={handleGenerate} isLoading={isLoading}>Hỏi AI</Button>
+                    <Button variant="secondary" onClick={handleGenerateDeterministic}>Tính lại mẫu</Button>
                     <Button
                         onClick={() => suggestion && onApply(suggestion)}
                         disabled={!suggestion || isLoading}
@@ -375,9 +380,31 @@ Hãy trả về kết quả dưới dạng JSON với định dạng sau:
             }
         >
             <div className="modal-bleed p-5 bg-slate-50 dark:bg-slate-900/40">
-                <p className="text-xs text-slate-500 dark:text-slate-400 italic mb-3">
-                    AI chỉ tạo <strong>mẫu ca xoay</strong> (chuỗi mã ca) — sau khi bấm "Áp Dụng" và "Lưu Thay Đổi", việc gán cụ thể ai làm Giao Hàng/Kho/Thu Ngân ngày nào vẫn do thuật toán phân ca tự động xử lý khi tạo lại lịch, không phải AI.
+                <p className="text-xs text-slate-500 italic mb-3">
+                    Gợi ý tạo <strong>mẫu ca xoay</strong> dài đúng số nhân viên của bộ phận: mỗi ngày mỗi mục đúng 1 người, nên số người mỗi khung
+                    giờ trong lịch sẽ <strong>bằng đúng cột "Dự kiến"</strong> bên dưới (trừ ngày có người nghỉ). Ai làm Giao Hàng/Kho/Thu Ngân ngày nào
+                    vẫn do thuật toán phân ca gán khi tạo lại lịch.
                 </p>
+                <div className="mb-4 flex flex-col lg:flex-row lg:items-end gap-3">
+                    <div className="min-w-0">
+                        <span className="block text-sm font-bold text-slate-700 mb-1">Mục tiêu</span>
+                        <Tabs
+                            variant="segment" size="sm" activeId={mode}
+                            onChange={(id) => setMode(id as PatternMode)}
+                            items={[{ id: 'match', label: 'Khớp yêu cầu (ít dư nhất)' }, { id: 'hours', label: 'Dùng đủ giờ công' }]}
+                        />
+                    </div>
+                    <div className="w-full lg:w-56">
+                        <label htmlFor="ai-du-phong-nghi" className="block text-sm font-bold text-slate-700 mb-1">Dự phòng người nghỉ/ngày</label>
+                        <Input id="ai-du-phong-nghi" type="number" inputMode="numeric" min="0" value={expectedAbsent}
+                            onChange={e => setExpectedAbsent(Math.max(0, parseInt(e.target.value, 10) || 0))} />
+                    </div>
+                    <p className="text-xs text-slate-500 lg:pb-2 lg:flex-1">
+                        {mode === 'match'
+                            ? 'Đủ Yêu cầu mọi khung với ít người dư nhất — giờ công mỗi người thấp hơn trần nếu bộ phận đông người.'
+                            : `Đủ Yêu cầu và dùng giờ công tới gần ${maxHours}h/người; phần dư chia theo tỉ lệ Yêu cầu các khung.`}
+                    </p>
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {/* Column 1: Special Shifts */}
                     <div className="space-y-4">
@@ -448,12 +475,14 @@ Hãy trả về kết quả dưới dạng JSON với định dạng sau:
 
                 {(isLoading || error || suggestion) && (
                     <div className="mt-4 p-4 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">
-                        <h3 className="font-bold text-[17px] text-center mb-2 text-slate-800 dark:text-slate-200 leading-7">Kết quả từ AI</h3>
+                        <h3 className="font-bold text-[17px] text-center mb-2 text-slate-800 leading-7">
+                            {source === 'ai' ? 'Kết quả từ AI' : 'Kết quả gợi ý'}
+                        </h3>
                         {isLoading && <div className="flex justify-center items-center p-4"><div className="spinner !w-8 !h-8 !border-4"></div></div>}
                         {error && <div className="p-3 bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 rounded text-center">{error}</div>}
                         {suggestion && (
                             <div>
-                                <p className="text-sm text-slate-600 dark:text-slate-400 mb-2 text-center">AI đã đề xuất {suggestion.length} ca xoay (kéo thả để sắp xếp):</p>
+                                <p className="text-sm text-slate-600 mb-2 text-center">Mẫu {suggestion.length} mục cho {totalStaff} nhân viên (kéo thả để sắp xếp):</p>
                                 <div className="flex flex-wrap gap-2 justify-center items-center bg-slate-100 dark:bg-slate-900/60 p-4 rounded min-h-[60px]">
                                     {suggestion.map((s, i) => (
                                         <div
@@ -494,18 +523,67 @@ Hãy trả về kết quả dưới dạng JSON với định dạng sau:
                                 </div>
                                 <div className="text-center mt-2 text-xs text-slate-500 dark:text-slate-400 italic">Mẹo: Kéo thả các ô màu xanh để thay đổi thứ tự</div>
 
-                                {feasibilityWarnings.length > 0 ? (
-                                    <div className="mt-3 p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-control">
-                                        <h4 className="text-xs font-black uppercase tracking-wider text-amber-700 dark:text-amber-400 mb-1.5">
-                                            Cảnh báo khả thi (ước lượng)
-                                        </h4>
-                                        <ul className="list-disc list-inside space-y-1 text-xs text-amber-800 dark:text-amber-300">
+                                {evaluation && (
+                                    <div className="mt-3 overflow-x-auto">
+                                        <table className="w-full border-collapse text-sm tabular-nums" data-testid="du-kien-ca-xoay">
+                                            <thead>
+                                                <tr>
+                                                    <th className="border border-slate-200 bg-slate-50 px-2 py-1 text-left text-[11px] font-bold uppercase tracking-wider text-slate-500">Khung</th>
+                                                    {evaluation.perSlot.map(r => (
+                                                        <th key={r.slot} className="border border-slate-200 bg-slate-50 px-2 py-1 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500">Ca {r.slot}</th>
+                                                    ))}
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <tr>
+                                                    <td className="border border-slate-200 px-2 py-1 font-semibold text-slate-600">Yêu cầu</td>
+                                                    {evaluation.perSlot.map(r => <td key={r.slot} className="border border-slate-200 px-2 py-1 text-center font-bold text-slate-700">{r.required}</td>)}
+                                                </tr>
+                                                <tr>
+                                                    <td className="border border-slate-200 px-2 py-1 font-semibold text-slate-600">Dự kiến/ngày</td>
+                                                    {evaluation.perSlot.map(r => {
+                                                        const tone = r.min < r.required ? 'text-rose-600 bg-rose-50/60' : r.max > r.required ? 'text-amber-600 bg-amber-50/60' : 'text-emerald-600';
+                                                        return (
+                                                            <td key={r.slot} className={`border border-slate-200 px-2 py-1 text-center font-black ${tone}`}>
+                                                                {r.min === r.max ? r.min : `${r.min}–${r.max}`}
+                                                            </td>
+                                                        );
+                                                    })}
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                        <p className="mt-2 text-xs text-slate-600">
+                                            Giờ công mỗi người/tháng: <strong>{evaluation.hoursPerPerson.min === evaluation.hoursPerPerson.max ? evaluation.hoursPerPerson.avg : `${evaluation.hoursPerPerson.min}–${evaluation.hoursPerPerson.max}`}h</strong> (trần {maxHours}h, chưa trừ ngày nghỉ)
+                                            {' · '}Dư {Math.round(evaluation.personSlotsOver / 30 * 10) / 10} · thiếu {Math.round(evaluation.personSlotsUnder / 30 * 10) / 10} người·khung/ngày
+                                            {evaluation.shortRestTransitions > 0 ? ` · ${evaluation.shortRestTransitions} chỗ nghỉ < 12 tiếng giữa 2 ngày` : ''}
+                                        </p>
+                                    </div>
+                                )}
+
+                                {aiWorseThanOptimized && optimized && (
+                                    <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-control text-xs text-amber-800">
+                                        Gợi ý AI lệch Yêu cầu nhiều hơn phương án tính toán
+                                        (AI: dư {Math.round((evaluation?.personSlotsOver ?? 0) / 30 * 10) / 10}, thiếu {Math.round((evaluation?.personSlotsUnder ?? 0) / 30 * 10) / 10};
+                                        tính toán: dư {Math.round((optimized.evaluation?.personSlotsOver ?? 0) / 30 * 10) / 10}, thiếu {Math.round((optimized.evaluation?.personSlotsUnder ?? 0) / 30 * 10) / 10} người·khung/ngày).
+                                        <Button variant="inline-link" className="ml-1 text-xs font-semibold" onClick={() => { setSuggestion(optimized.pattern); setSource('quick'); setFeasibilityWarnings([...optimized.warnings, ...checkFeasibility(optimized.pattern)]); }}>
+                                            Dùng phương án tính toán
+                                        </Button>
+                                    </div>
+                                )}
+
+                                {feasibilityWarnings.length > 0 && (
+                                    <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-control">
+                                        <h4 className="text-xs font-black uppercase tracking-wider text-amber-700 mb-1.5">Lưu ý</h4>
+                                        <ul className="list-disc list-inside space-y-1 text-xs text-amber-800">
                                             {feasibilityWarnings.map((w, i) => <li key={i}>{w}</li>)}
                                         </ul>
                                     </div>
-                                ) : (
-                                    <div className="mt-3 p-2 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-control text-center text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                                        Đủ điều kiện theo ước lượng nhân sự/ca hiện tại.
+                                )}
+                                {optimized?.overCapAlternative && source === 'quick' && (
+                                    <div className="mt-2 text-xs text-slate-600">
+                                        <Button variant="inline-link" className="text-xs font-semibold" onClick={() => setSuggestion(optimized.overCapAlternative!.pattern)}>
+                                            Xem phương án đủ Yêu cầu (vượt trần: ~{Math.round(optimized.overCapAlternative.evaluation.hoursPerPerson.avg)}h/người)
+                                        </Button>
                                     </div>
                                 )}
                             </div>

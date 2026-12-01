@@ -115,6 +115,11 @@ export interface DailyRequirements {
   [key: string]: number; // e.g., '1', '2', '3', '4', '5', '6'
 }
 
+/** Yêu cầu nhân sự theo từng bộ phận (khoá `requirementsByDepartment`, theo siêu thị, đồng bộ cloud). */
+export interface RequirementsByDepartment {
+  [department: string]: DailyRequirements;
+}
+
 export interface EditShiftModalInfo {
   employeeId: string;
   dayIndex: number;

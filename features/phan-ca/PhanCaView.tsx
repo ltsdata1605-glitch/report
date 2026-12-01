@@ -46,12 +46,14 @@ import {
   MonthlyStats,
   ScheduleConfig,
   StaffInitialData,
-  SbhGenderBoost
+  SbhGenderBoost,
+  RequirementsByDepartment
 } from './types';
 import { createFullSchedule, lichKhopSoNgay } from './services/scheduleService';
 import { abbreviateVietnameseName } from './utils/stringUtils';
-import { DEFAULT_DEPARTMENT_PATTERNS, rotateArray } from './constants';
-import { findCoverageIssues } from './utils/requirements';
+import { DEFAULT_DEPARTMENT_PATTERNS, rotateArray, ZERO_REQUIREMENTS } from './constants';
+import { resolveDepartmentRequirement, summarizeCoverage, patternSupplyPerSlot, TIME_SLOTS } from './utils/requirements';
+import { findKhoCompositionIssues } from './utils/khoComposition';
 const App: React.FC = () => {
   const {
     isImportingRef,
@@ -68,7 +70,8 @@ const App: React.FC = () => {
     nus, setNus,
     rules, setRules,
     departmentPatterns, setDepartmentPatterns,
-    dailyRequirements, setDailyRequirements,
+    dailyRequirements,
+    requirementsByDept, setRequirementsByDept,
     busySchedule,
     departmentFilter, setDepartmentFilter,
     includeTnInSbh, setIncludeTnInSbh,
@@ -128,6 +131,8 @@ const App: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const busyFileInputRef = useRef<HTMLInputElement>(null);
   const durationDebounceTimer = useRef<number | null>(null);
+  // Yêu cầu vừa sửa trong hộp Ca Xoay — "Lưu Thay Đổi" ghi Yêu cầu rồi tạo lịch NGAY trong cùng lượt bấm, lúc state chưa kịp cập nhật.
+  const pendingRequirementsRef = useRef<RequirementsByDepartment | null>(null);
   const handleDeleteStaffList = () => {
       showConfirm({
           title: 'Xóa danh sách nhân viên',
@@ -164,8 +169,9 @@ const App: React.FC = () => {
     autoAddWeekendShiftsOverride?: boolean;
     autoAddWeekendShift1Override?: boolean;
     sbhGenderBoostOverride?: SbhGenderBoost;
+    requirementsOverride?: RequirementsByDepartment;
   } = {}) => {
-      const { forDepartment, allDepartments, busyScheduleOverride, patternsOverride, rulesOverride, namsOverride, nusOverride, autoAddWeekendShiftsOverride, autoAddWeekendShift1Override, sbhGenderBoostOverride } = options;
+      const { forDepartment, allDepartments, busyScheduleOverride, patternsOverride, rulesOverride, namsOverride, nusOverride, autoAddWeekendShiftsOverride, autoAddWeekendShift1Override, sbhGenderBoostOverride, requirementsOverride } = options;
       const currentNams = namsOverride || nams;
       const currentNus = nusOverride || nus;
       if (!monthYear || isNaN(startDay) || isNaN(duration) || !(rulesOverride || rules) || (currentNams.length === 0 && currentNus.length === 0)) return;
@@ -185,8 +191,7 @@ const App: React.FC = () => {
             autoAddWeekendShift1: autoAddWeekendShift1Override !== undefined ? autoAddWeekendShift1Override : autoAddWeekendShift1,
             sbhGenderBoost: sbhGenderBoostOverride !== undefined ? sbhGenderBoostOverride : sbhGenderBoost
         };
-        const requestedDepartment = forDepartment || departmentFilter;
-        const targetDepartment = allDepartments || requestedDepartment === 'all' ? undefined : requestedDepartment;
+        const targetDepartment = allDepartments ? undefined : (forDepartment || departmentFilter);
         const effectiveRules = rulesOverride || rules;
         const effectivePatterns = patternsOverride || departmentPatterns;
         const effectiveBusySchedule = busyScheduleOverride || busySchedule;
@@ -196,7 +201,9 @@ const App: React.FC = () => {
             nusToSchedule = currentNus.filter(n => n.department === targetDepartment);
         }
         if (namsToSchedule.length === 0 && nusToSchedule.length === 0) return;
-        const { staffList: newStaffListForDept, targets: newTargets } = createFullSchedule({ config, nams: namsToSchedule, nus: nusToSchedule, rules: effectiveRules, departmentPatterns: effectivePatterns, dailyRequirements, busySchedule: effectiveBusySchedule, previousMonthStats });
+        // Yêu cầu riêng TỪNG bộ phận (bộ phận Quản lý/Tiếp đón không bị bù theo Yêu cầu bán hàng như bản 30/11).
+        const requirementForDepartment = (dept: string) => resolveDepartmentRequirement(dept, requirementsOverride || requirementsByDept, dailyRequirements);
+        const { staffList: newStaffListForDept, targets: newTargets } = createFullSchedule({ config, nams: namsToSchedule, nus: nusToSchedule, rules: effectiveRules, departmentPatterns: effectivePatterns, requirementForDepartment, busySchedule: effectiveBusySchedule, previousMonthStats });
         const refinedStaffListForDept = autoRefineSchedule(newStaffListForDept, config, newTargets, effectiveBusySchedule);
         let finalStaffList;
         if (targetDepartment && staffList.length > 0) {
@@ -214,7 +221,7 @@ const App: React.FC = () => {
         await idb.saveData(currentStatsKey, currentStatsToSave);
         setBalancingFeedback(generateBalancingFeedback(currentStatsToSave, previousMonthStats));
       })();
-  }, [monthYear, startDay, duration, nams, nus, rules, departmentPatterns, busySchedule, dailyRequirements, includeTnInSbh, autoAddWeekendShifts, autoAddWeekendShift1, sbhGenderBoost, staffList, departmentFilter, getKey]);
+  }, [monthYear, startDay, duration, nams, nus, rules, departmentPatterns, busySchedule, dailyRequirements, requirementsByDept, includeTnInSbh, autoAddWeekendShifts, autoAddWeekendShift1, sbhGenderBoost, staffList, departmentFilter, getKey]);
   useEffect(() => {
     if (durationDebounceTimer.current) clearTimeout(durationDebounceTimer.current);
     // Audit D06: trước đây chạy mỗi khi nams/nus/duration đổi — kể cả lúc NẠP dữ liệu đã lưu (mở tính
@@ -450,10 +457,21 @@ const App: React.FC = () => {
     startDay,
     duration
   }), [year, month, startDay, duration]);
-  const coverageIssues = useMemo(
-    () => findCoverageIssues(staffList, scheduleConfig, dailyRequirements, departmentFilter),
-    [staffList, scheduleConfig, dailyRequirements, departmentFilter],
+  // Yêu cầu của bộ phận đang xem + đối chiếu với lịch HIỆN TẠI (tính lại sau mọi lần tạo lịch, sửa tay, đổi Yêu cầu, realtime).
+  const viewRequirement = useMemo(
+    () => resolveDepartmentRequirement(departmentFilter, requirementsByDept, dailyRequirements),
+    [departmentFilter, requirementsByDept, dailyRequirements],
   );
+  const coverage = useMemo(
+    () => summarizeCoverage(staffList.filter(s => s.department === departmentFilter), scheduleConfig, viewRequirement, departmentFilter),
+    [staffList, scheduleConfig, viewRequirement, departmentFilter],
+  );
+  // Mẫu ca của bộ phận tự cấp bao nhiêu người mỗi khung (khi cả bộ phận đi làm) — nguyên nhân chính của DƯ (đo 2026-12-01: ~90%).
+  const patternSupply = useMemo(
+    () => patternSupplyPerSlot(departmentPatterns[departmentFilter] || [], staffCountByDept[departmentFilter] || 0),
+    [departmentPatterns, departmentFilter, staffCountByDept],
+  );
+  const khoIssues = useMemo(() => findKhoCompositionIssues(staffList, scheduleConfig, rules), [staffList, scheduleConfig, rules]);
   const handleEditRule = useCallback((k: 'kho' | 'tn' | 'gh') => {
     setEditingRuleKey(k);
     setEditRulesModalOpen(true);
@@ -570,7 +588,7 @@ const App: React.FC = () => {
         }
         setTimeout(() => {
             generateNewSchedule({
-                allDepartments: true,
+                forDepartment: depts.length > 0 ? depts[0] : '',
                 namsOverride: newNams,
                 nusOverride: newNus,
                 patternsOverride: patternsToSet
@@ -584,13 +602,11 @@ const App: React.FC = () => {
     }
   };
   const hasStaff = nams.length > 0 || nus.length > 0;
-  const hasPatternsForCurrentDept = departmentFilter === 'all'
-    ? uniqueDepartments.length > 0 && uniqueDepartments.every(dept => (departmentPatterns[dept]?.length ?? 0) > 0)
-    : (departmentPatterns[departmentFilter]?.length ?? 0) > 0;
+  const hasPatternsForCurrentDept = (departmentPatterns[departmentFilter]?.length ?? 0) > 0;
   // LUÔN ĐẢM BẢO listForTable ĐƯỢC GOM NHÓM THEO BỘ PHẬN VÀ XEN KẼ GIỚI TÍNH
   const listForTable = useMemo(() => {
     if (staffListForExport) return staffListForExport;
-    const baseList = staffList.filter(s => departmentFilter === 'all' || s.department === departmentFilter);
+    const baseList = staffList.filter(s => !departmentFilter || s.department === departmentFilter);
     const depts = [...new Set(baseList.map(s => s.department))].sort();
     let result: StaffMember[] = [];
     depts.forEach(dept => {
@@ -676,16 +692,46 @@ const App: React.FC = () => {
 
             <div className={isExportingImage ? 'export-hidden' : ''}>
                <DailyStatsTable
-                  staffList={staffList} config={scheduleConfig} requirements={dailyRequirements} setRequirements={setDailyRequirements}
+                  staffList={staffList} config={scheduleConfig} requirements={viewRequirement}
+                  setRequirements={(r) => setRequirementsByDept(prev => ({ ...prev, [departmentFilter]: r }))}
                   selectedDay={statsDay} setSelectedDay={setStatsDay} departmentFilter={departmentFilter} unresolvedConflicts={unresolvedConflicts} onShowUnresolvedConflicts={handleShowConflicts}
                />
-               {coverageIssues.length > 0 && (
+               {coverage && viewRequirement && (coverage.cellsUnder > 0 || coverage.cellsOver > 0) && (() => {
+                 const fmt = (v: number) => (Math.round(v * 10) / 10).toLocaleString('vi-VN');
+                 const reqText = TIME_SLOTS.map(slot => viewRequirement[slot] || 0).join('/');
+                 const supplyText = patternSupply.map(v => Math.round(v)).join('/');
+                 // Mẫu ca tự cấp dư ≥ 1 người ở khung nào đó → dư trong lịch là do MẪU, không phải do bộ xếp lịch.
+                 const patternOverSupplies = TIME_SLOTS.some((slot, i) => patternSupply[i] - (viewRequirement[slot] || 0) >= 1);
+                 const title = coverage.cellsUnder > 0
+                   ? `Lịch thiếu người ở ${coverage.cellsUnder} ô (ngày × khung)${coverage.cellsOver > 0 ? `, dư ở ${coverage.cellsOver} ô` : ''} so với Yêu cầu`
+                   : `Lịch dư trung bình ${fmt(coverage.overPerDay)} người·khung mỗi ngày so với Yêu cầu`;
+                 return (
+                   <Banner
+                     tone={coverage.cellsUnder > 0 ? 'warning' : 'info'}
+                     title={title}
+                     className="mt-3"
+                     action={{ label: 'Mở Ca Xoay → Gợi ý khớp yêu cầu', onClick: () => setEditPatternModalOpen(true) }}
+                     data-testid="phanca-doi-chieu-yeu-cau"
+                   >
+                     {patternOverSupplies
+                       ? `Nguyên nhân chính: mẫu ca xoay của bộ phận cấp sẵn ${supplyText} người mỗi khung khi cả bộ phận đi làm, trong khi Yêu cầu là ${reqText}. Bộ xếp lịch không tự cắt giờ công của nhân viên — dùng Gợi ý ca xoay để tạo mẫu khớp Yêu cầu (xem trước số người và giờ công/người trước khi áp dụng).`
+                       : coverage.cellsUnder > 0
+                         ? 'Thường do có người nghỉ/bận hôm đó mà mẫu ca không đủ mã ca để bù. Kiểm tra lịch bận, hoặc tạo mẫu có dự phòng người nghỉ trong Gợi ý ca xoay.'
+                         : 'Mẫu ca khớp Yêu cầu; phần dư phát sinh khi gán Kho/Thu Ngân/Giao Hàng không đổi chéo được ca. Có thể sửa tay ô dư.'}
+                   </Banner>
+                 );
+               })()}
+               {khoIssues.length > 0 && (
                  <Banner
                    tone="warning"
-                   title="Lịch chưa đáp ứng đủ yêu cầu nhân sự"
+                   title={`Ca Kho thứ 2/thứ 5: ${khoIssues.length} ca chưa đúng cơ cấu “${rules.khoMonThuComposition === '1Nam1Nu' ? '1 Nam + 1 Nữ' : '2 Nam'}”`}
                    className="mt-3"
+                   data-testid="phanca-co-cau-kho"
                  >
-                   Còn {coverageIssues.length} ô thiếu người trong phạm vi đang xem. Kiểm tra mẫu ca, lịch bận hoặc tăng số nhân viên khả dụng.
+                   {khoIssues.slice(0, 4).map(issue => {
+                     const date = new Date(scheduleConfig.year, scheduleConfig.month - 1, scheduleConfig.startDay + issue.dayIndex - 1);
+                     return `${date.getDate()}/${date.getMonth() + 1} ca ${issue.shiftCode}: ${issue.nam} Nam, ${issue.nu} Nữ`;
+                   }).join(' · ')}{khoIssues.length > 4 ? ' …' : ''}. Thường do không đủ người đúng giới tính rảnh hôm đó (nghỉ/bận) — đã xếp người khác để ca Kho không trống; có thể sửa tay hoặc đổi cơ cấu trong Quy tắc Kho.
                  </Banner>
                )}
             </div>
@@ -759,14 +805,19 @@ const App: React.FC = () => {
         allDepartments={uniqueDepartments} 
         currentPatterns={departmentPatterns} 
         onClose={() => setEditPatternModalOpen(false)} 
-        onSave={(p) => { 
-          setDepartmentPatterns(p); 
-          setEditPatternModalOpen(false); 
-          generateNewSchedule({patternsOverride: p}); 
-        }} 
+        onSave={(p) => {
+          setDepartmentPatterns(p);
+          setEditPatternModalOpen(false);
+          generateNewSchedule({ patternsOverride: p, requirementsOverride: pendingRequirementsRef.current ?? undefined });
+          pendingRequirementsRef.current = null;
+        }}
         staffCountByDept={staffCountByDept} 
-        dailyRequirements={dailyRequirements} 
-        onRequirementsUpdate={setDailyRequirements}
+        getRequirement={(dept) => resolveDepartmentRequirement(dept, requirementsByDept, dailyRequirements)}
+        onRequirementsUpdate={(byDept) => {
+          const merged = { ...requirementsByDept, ...byDept };
+          pendingRequirementsRef.current = merged;
+          setRequirementsByDept(merged);
+        }}
         shiftDefinitions={shiftDefinitions}
         onShiftDefinitionsUpdate={(sd) => {
             setShiftDefinitions(sd);
@@ -775,10 +826,9 @@ const App: React.FC = () => {
         nams={nams}
         nus={nus}
         rules={rules}
-        departmentRequirementsKey={getKey('departmentPatternRequirements')}
       />}
       {isImportModalOpen && <ImportStaffModal staffList={importedStaff} onClose={() => setImportModalOpen(false)} onConfirm={handleConfirmImport} existingSupermarkets={supermarkets} />}
-      {isEditShiftModalOpen && editingCellInfo && <EditShiftModal info={editingCellInfo} onClose={() => setEditShiftModalOpen(false)} onSave={handleSaveShift} onFindSolution={() => null} onConfirmReplacement={() => {}} onConfirmDaySwap={() => {}} onFindSolutionForDemotion={() => null} onConfirmSwapAndChange={() => {}} rules={rules} allStaff={staffList} dailyRequirements={dailyRequirements} busySchedule={busySchedule} onConfirmCutShift={()=>{}} onConfirmNormalSwap={handleSwapShifts} onConfirmCutAndSwap={()=>{}} onConfirmMultipleChanges={(a) => {
+      {isEditShiftModalOpen && editingCellInfo && <EditShiftModal info={editingCellInfo} onClose={() => setEditShiftModalOpen(false)} onSave={handleSaveShift} onFindSolution={() => null} onConfirmReplacement={() => {}} onConfirmDaySwap={() => {}} onFindSolutionForDemotion={() => null} onConfirmSwapAndChange={() => {}} rules={rules} allStaff={staffList} dailyRequirements={resolveDepartmentRequirement(editingCellInfo.department, requirementsByDept, dailyRequirements) ?? ZERO_REQUIREMENTS} busySchedule={busySchedule} onConfirmCutShift={()=>{}} onConfirmNormalSwap={handleSwapShifts} onConfirmCutAndSwap={()=>{}} onConfirmMultipleChanges={(a) => {
           setStaffList(prev => {
              const newList = [...prev];
              a.forEach(act => {

@@ -8,7 +8,8 @@ import { countScheduledBySlot } from '../utils/requirements';
 interface DailyStatsTableProps {
   staffList: StaffMember[];
   config: ScheduleConfig;
-  requirements: DailyRequirements;
+  /** Yêu cầu của bộ phận đang xem (null = bộ phận chưa có Yêu cầu → không tô màu). */
+  requirements: DailyRequirements | null;
   setRequirements: (reqs: DailyRequirements) => void;
   selectedDay: number;
   setSelectedDay: (day: number) => void;
@@ -21,7 +22,9 @@ const DailyStatsTable: React.FC<DailyStatsTableProps> = ({ staffList, config, re
     const { duration, year, month, startDay } = config;
 
     const timeSlots = ['1', '2', '3', '4', '5', '6'];
-    const canEditRequirements = departmentFilter === 'all' || departmentFilter === 'BP All In One - ĐMX' || departmentFilter === 'BP All In One';
+    // Yêu cầu theo TỪNG bộ phận (2026-12-01): mọi bộ phận đều nhập được; trước đây chỉ 2 tên "BP All In One…" hard-code.
+    const canEditRequirements = !!departmentFilter && departmentFilter !== 'all';
+    const reqs: DailyRequirements = requirements ?? {};
     const dayHeaders = [];
     for (let d = 1; d <= duration; d++) {
         const date = new Date(year, month - 1, startDay + d - 1);
@@ -36,7 +39,7 @@ const DailyStatsTable: React.FC<DailyStatsTableProps> = ({ staffList, config, re
     const handleRequirementChange = (slot: string, value: string) => {
         const newValue = parseInt(value, 10) || 0;
         if (newValue >= 0) {
-            setRequirements({ ...requirements, [slot]: newValue });
+            setRequirements({ '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, '6': 0, ...reqs, [slot]: newValue });
         }
     };
 
@@ -90,7 +93,7 @@ const DailyStatsTable: React.FC<DailyStatsTableProps> = ({ staffList, config, re
                     </thead>
                     <tbody>
                         {timeSlots.map((slot, rowIndex) => {
-                            const required = requirements[slot] || 0;
+                            const required = reqs[slot] || 0;
                             return (
                                 <tr key={slot} className="hover:bg-slate-50/50">
                                     <td className="sticky left-0 bg-white z-10 border-r border-b border-slate-200 px-2 py-2 text-sm font-black text-slate-700 text-center">
@@ -103,7 +106,7 @@ const DailyStatsTable: React.FC<DailyStatsTableProps> = ({ staffList, config, re
                                                 aria-label={`Yêu cầu ca ${slot}`}
                                                 id={`req-input-${slot}`}
                                                 type="number" inputMode="decimal"
-                                                value={requirements[slot] || ''}
+                                                value={reqs[slot] || ''}
                                                 onChange={(e) => handleRequirementChange(slot, e.target.value)}
                                                 onKeyDown={(e) => {
                                                     if (e.key === 'Enter') {

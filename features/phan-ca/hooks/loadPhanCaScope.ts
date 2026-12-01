@@ -1,4 +1,4 @@
-import type { StaffInitialData, SchedulingRules, DailyRequirements, ShiftDefinitions, StaffMember, ScheduleHistoryEntry, UnresolvedConflict, BusySchedule } from '../types';
+import type { StaffInitialData, SchedulingRules, DailyRequirements, RequirementsByDepartment, ShiftDefinitions, StaffMember, ScheduleHistoryEntry, UnresolvedConflict, BusySchedule } from '../types';
 import { normalizeSchedulingRules } from '../utils/rules';
 
 type LoadKey = <T>(key: string, defaultValue: T) => Promise<T>;
@@ -21,7 +21,7 @@ export async function loadPhanCaScope(load: LoadKey, getKey: (k: string) => stri
     const historyKey = getKey(`history-${monthYear}`);
     const unresolvedKey = getKey(`unresolved-${monthYear}`);
     const busyScheduleKey = getKey(`busySchedule-${monthYear}`);
-    const [nams, nus, rules, departmentPatterns, dailyRequirements, shiftDefinitions, schedule, history, unresolved, busySchedule] = await Promise.all([
+    const [nams, nus, rules, departmentPatterns, dailyRequirements, shiftDefinitions, schedule, history, unresolved, busySchedule, requirementsByDepartment] = await Promise.all([
         load<StaffInitialData[]>(getKey('nams'), []),
         load<StaffInitialData[]>(getKey('nus'), []),
         load<SchedulingRules>(getKey('rules'), defaults.rules),
@@ -32,9 +32,12 @@ export async function loadPhanCaScope(load: LoadKey, getKey: (k: string) => stri
         load<ScheduleHistoryEntry[]>(historyKey, []),
         load<UnresolvedConflict[]>(unresolvedKey, []),
         load<BusySchedule>(busyScheduleKey, {}),
+        // Yêu cầu theo từng bộ phận (2026-12-01). Chưa có → {} và bộ phận All In One dùng `dailyRequirements` cũ (utils/requirements.ts).
+        load<RequirementsByDepartment>(getKey('requirementsByDepartment'), {}),
     ]);
     return {
         keys: { scheduleKey, historyKey, unresolvedKey, busyScheduleKey },
         nams, nus, rules: normalizeSchedulingRules(rules), departmentPatterns, dailyRequirements, shiftDefinitions, schedule, history, unresolved, busySchedule,
+        requirementsByDepartment: requirementsByDepartment && typeof requirementsByDepartment === 'object' ? requirementsByDepartment : {},
     };
 }
