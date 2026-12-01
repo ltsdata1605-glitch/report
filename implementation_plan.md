@@ -9639,3 +9639,40 @@ thì đổi `indigo-*` → `sky-*` rồi hạ baseline.
 ## Kiểm tra bắt buộc
 - Unit test cho phạm vi thống kê, normalize rules, hai cơ cấu Kho, validator/generator ca xoay.
 - `npm run check` và E2E Phân Ca liên quan; nếu môi trường không có dữ liệu đăng nhập, báo rõ phần UI chưa thể xác minh.
+
+## Đợt 3 — vấn đề thật là DƯ người, không phải thiếu (2026-12-01)
+
+### Số đo (mô phỏng bằng chính hàm của app, kịch bản giống ảnh chủ dự án)
+31 NV "BP All In One - ĐMX", tháng 10/2026, luật mặc định, Yêu cầu 8/13/12/12/17/8 (= 174 giờ công/ngày), mẫu ca dựng lại
+từ ảnh (Đã sắp TB 10/19/14/14/19/10, 214 giờ công/ngày, 207h/NV/tháng). Dư cuối cùng +16,9 người·khung/ngày, phân rã:
+- Mẫu ca tự cấp dư: **+15,25** (~90%). Không bước nào của bộ xếp lịch làm khớp được mà không cắt giờ công.
+- Gán Kho/TN/GH ghi đè mã ca: +2,07 và đẩy người qua lại giữa khung (Kho: 2345→123 ×16, 56→456 ×16/tháng) → CA1 dao động 7–12.
+- Luật "sau GH hôm sau làm 56/456": −0,48, cũng dịch chuyển giữa khung. Mọi bước tinh chỉnh khác: 0 (đã chứng minh giữ nguyên
+  tập mã ca mỗi ngày).
+- Vòng xoay đánh số NV theo CẢ danh sách (không theo bộ phận): khi trộn bộ phận, một mục mẫu ca có ngày 3 người, ngày 1 người →
+  tăng dao động từng ngày (trung bình gần như không đổi).
+- "Tạo Nhanh" hiện tại: mẫu 256h/NV/tháng (vượt trần 208h), CA5 dự kiến 25 so với 17 — tệ hơn mẫu của chủ dự án.
+  Gợi ý AI được dặn "lấp đầy tới trần giờ, Yêu cầu là tối thiểu" → dư là do chính đề bài.
+- Có mẫu khớp: với đúng các mã chủ dự án đang dùng (123, 456, 2345, 12, 56, 23, 45), độ dài mẫu = số NV (31) → 8/13/12/12/18/8
+  mỗi ngày, ~171h/NV/tháng. Muốn giữ ~206h/NV thì phần dư rải theo tỉ lệ Yêu cầu: 10/15/15/16/20/10.
+
+### Quyết định
+1. KHÔNG tự cắt giờ công khi mẫu ca cấp dư (giờ công = thu nhập NV; cắt hay không là quyết định của quản lý). Thay vào đó:
+   gợi ý ca xoay mới tạo mẫu khớp Yêu cầu, cho chọn "Khớp yêu cầu" hoặc "Dùng đủ giờ công", hiện bảng Yêu cầu/Dự kiến + giờ/NV
+   trước khi áp dụng; bảng thống kê nói rõ khi nguyên nhân là mẫu ca cấp dư.
+2. Bộ xếp lịch trung thành với mẫu ca: (a) vòng xoay đánh số theo bộ phận; (b) gán Kho/TN/GH đổi chéo mã ca với một NV thường
+   cùng bộ phận đang có đúng mã đó (giữ nguyên số người mỗi khung); (c) luật 56/456 sau GH cũng đổi chéo khi được.
+3. Bù THIẾU (ngày có người nghỉ) giữ lại nhưng chỉ trong đúng bộ phận có Yêu cầu, không tạo thiếu ở khung khác.
+4. Yêu cầu theo TỪNG bộ phận: khoá mới `requirementsByDepartment` (theo siêu thị, đồng bộ cloud + realtime như các khoá khác);
+   bộ phận chưa có thì "BP All In One"/"BP All In One - ĐMX" dùng bản chung cũ `dailyRequirements` (giữ đúng điều người dùng
+   thấy trước đây); bộ phận khác không có Yêu cầu → không so, không tô màu, không bù.
+5. Rút lại mặc định "Tất cả bộ phận" của đợt trước (nút "Tạo lịch" tạo lại MỌI bộ phận + xoá lịch sử — thay đổi hành vi có hại);
+   trở lại mặc định bộ phận đầu tiên như trước 30/11.
+6. Ca Kho thứ 2/5: thiếu Nam cho "2 Nam" (hoặc thiếu một giới cho "1 Nam + 1 Nữ") thì vẫn lấp đủ người và CẢNH BÁO, không để
+   ca Kho trống im lặng; cảnh báo tính lại từ lịch hiện tại (cả sau sửa tay).
+
+### Kiểm tra
+Unit: vòng xoay theo bộ phận; gán vai trò giữ số người; luật 56/456 giữ số người; Yêu cầu theo bộ phận (bộ phận Quản lý không bị
+bù theo Yêu cầu bán hàng); bộ tối ưu mẫu ca (kịch bản chủ dự án, ca không khả thi, trần giờ, mã vai trò bắt buộc, thứ tự không
+"tối→sáng"); cơ cấu Kho thứ 2/5 sau cả pipeline. Mô phỏng trước/sau bằng `scratchpad/sim/baseline.ts`. E2E: lối vào kiểm thử
+không đăng nhập đã bị chủ dự án xoá 18/11 → dựng `PhanCaView` thật qua harness (tests/e2e/helpers), dữ liệu gieo IndexedDB.
