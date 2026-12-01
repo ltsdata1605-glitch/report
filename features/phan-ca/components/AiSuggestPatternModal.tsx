@@ -405,76 +405,8 @@ Trả về JSON đúng định dạng: {"ca_xoay": ["mã ca", ...]} với đúng
                             : `Đủ Yêu cầu và dùng giờ công tới gần ${maxHours}h/người; phần dư chia theo tỉ lệ Yêu cầu các khung.`}
                     </p>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {/* Column 1: Special Shifts */}
-                    <div className="space-y-4">
-                        {renderSpecialShiftConfig('kho', 'Kho')}
-                        {renderSpecialShiftConfig('tn', 'Thu Ngân')}
-                        {renderSpecialShiftConfig('gh', 'Giao Hàng')}
-                    </div>
-                    {/* Column 2: General Config */}
-                    <div className="space-y-4">
-                        <div className="p-3 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">
-                            <label htmlFor="ai-gio-cong-max" className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">Giờ công MAX/tháng</label>
-                            <Input id="ai-gio-cong-max" type="number" inputMode="decimal" value={maxHours} onChange={e => setMaxHours(parseInt(e.target.value))} />
-                        </div>
-                        <div className="p-3 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">
-                            <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">Số lượng nhân sự Nam/Nữ</label>
-                            <div className="flex gap-2">
-                                 <div className="flex-1 min-w-0"><Input type="number" inputMode="decimal" value={numNam} onChange={e => setNumNam(parseInt(e.target.value))} placeholder="Nam" title="Nam" aria-label="Số nhân sự Nam" /></div>
-                                 <div className="flex-1 min-w-0"><Input type="number" inputMode="decimal" value={numNu} onChange={e => setNumNu(parseInt(e.target.value))} placeholder="Nữ" title="Nữ" aria-label="Số nhân sự Nữ" /></div>
-                            </div>
-                        </div>
-
-                        {/* Bảng Quy Đổi Giờ Công */}
-                        <div className="p-3 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">
-                            <h4 className="font-bold text-slate-700 dark:text-slate-300 mb-2">Bảng Quy Đổi Giờ Công</h4>
-                            <div className="grid grid-cols-3 gap-2">
-                                {['1', '2', '3', '4', '5', '6'].map(slot => (
-                                    <div key={slot}>
-                                        <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block">Ca {slot}</label>
-                                        <div className="flex items-center">
-                                            <Input
-                                                type="number" inputMode="decimal"
-                                                value={hourConfig[slot]}
-                                                onChange={(e) => handleHourConfigChange(slot, e.target.value)}
-                                                aria-label={`Giờ công ca ${slot}`}
-                                                step="0.5"
-                                            />
-                                            <span className="ml-1 text-xs text-slate-500 dark:text-slate-400">h</span>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="p-3 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">
-                            <label htmlFor="ai-ca-thuong-dung" className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">Ca thường dùng (cách nhau bởi dấu phẩy)</label>
-                            <Textarea id="ai-ca-thuong-dung" value={commonShifts} onChange={e => setCommonShifts(e.target.value)} rows={3} />
-                        </div>
-                    </div>
-                    {/* Column 3: Slot Requirements */}
-                    <div className="p-3 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">
-                         <h4 className="font-bold text-slate-700 dark:text-slate-300 mb-2">Yêu cầu nhân sự tối thiểu/ca</h4>
-                         <div className="grid grid-cols-2 gap-3">
-                            {Object.keys(slotRequirements).map(slot => (
-                                <div key={slot}>
-                                    <label htmlFor={`ai-yeu-cau-ca-${slot}`} className="text-sm font-medium text-slate-600 dark:text-slate-400">Ca {slot}</label>
-                                    <Input
-                                        id={`ai-yeu-cau-ca-${slot}`}
-                                        type="number" inputMode="decimal"
-                                        value={slotRequirements[slot as keyof DailyRequirements]}
-                                        onChange={e => setSlotRequirements(prev => ({...prev, [slot]: parseInt(e.target.value)}))}
-                                        className="mt-1"
-                                    />
-                                </div>
-                            ))}
-                         </div>
-                    </div>
-                </div>
-
                 {(isLoading || error || suggestion) && (
-                    <div className="mt-4 p-4 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">
+                    <div className="mb-4 p-4 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">
                         <h3 className="font-bold text-[17px] text-center mb-2 text-slate-800 leading-7">
                             {source === 'ai' ? 'Kết quả từ AI' : 'Kết quả gợi ý'}
                         </h3>
@@ -590,6 +522,74 @@ Trả về JSON đúng định dạng: {"ca_xoay": ["mã ca", ...]} với đúng
                         )}
                     </div>
                 )}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {/* Column 1: Special Shifts */}
+                    <div className="space-y-4">
+                        {renderSpecialShiftConfig('kho', 'Kho')}
+                        {renderSpecialShiftConfig('tn', 'Thu Ngân')}
+                        {renderSpecialShiftConfig('gh', 'Giao Hàng')}
+                    </div>
+                    {/* Column 2: General Config */}
+                    <div className="space-y-4">
+                        <div className="p-3 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">
+                            <label htmlFor="ai-gio-cong-max" className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">Giờ công MAX/tháng</label>
+                            <Input id="ai-gio-cong-max" type="number" inputMode="decimal" value={maxHours} onChange={e => setMaxHours(parseInt(e.target.value))} />
+                        </div>
+                        <div className="p-3 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">
+                            <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">Số lượng nhân sự Nam/Nữ</label>
+                            <div className="flex gap-2">
+                                 <div className="flex-1 min-w-0"><Input type="number" inputMode="decimal" value={numNam} onChange={e => setNumNam(parseInt(e.target.value))} placeholder="Nam" title="Nam" aria-label="Số nhân sự Nam" /></div>
+                                 <div className="flex-1 min-w-0"><Input type="number" inputMode="decimal" value={numNu} onChange={e => setNumNu(parseInt(e.target.value))} placeholder="Nữ" title="Nữ" aria-label="Số nhân sự Nữ" /></div>
+                            </div>
+                        </div>
+
+                        {/* Bảng Quy Đổi Giờ Công */}
+                        <div className="p-3 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">
+                            <h4 className="font-bold text-slate-700 dark:text-slate-300 mb-2">Bảng Quy Đổi Giờ Công</h4>
+                            <div className="grid grid-cols-3 gap-2">
+                                {['1', '2', '3', '4', '5', '6'].map(slot => (
+                                    <div key={slot}>
+                                        <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block">Ca {slot}</label>
+                                        <div className="flex items-center">
+                                            <Input
+                                                type="number" inputMode="decimal"
+                                                value={hourConfig[slot]}
+                                                onChange={(e) => handleHourConfigChange(slot, e.target.value)}
+                                                aria-label={`Giờ công ca ${slot}`}
+                                                step="0.5"
+                                            />
+                                            <span className="ml-1 text-xs text-slate-500 dark:text-slate-400">h</span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="p-3 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">
+                            <label htmlFor="ai-ca-thuong-dung" className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">Ca thường dùng (cách nhau bởi dấu phẩy)</label>
+                            <Textarea id="ai-ca-thuong-dung" value={commonShifts} onChange={e => setCommonShifts(e.target.value)} rows={3} />
+                        </div>
+                    </div>
+                    {/* Column 3: Slot Requirements */}
+                    <div className="p-3 bg-white dark:bg-slate-800 rounded-control border border-slate-200 dark:border-slate-700">
+                         <h4 className="font-bold text-slate-700 dark:text-slate-300 mb-2">Yêu cầu nhân sự tối thiểu/ca</h4>
+                         <div className="grid grid-cols-2 gap-3">
+                            {Object.keys(slotRequirements).map(slot => (
+                                <div key={slot}>
+                                    <label htmlFor={`ai-yeu-cau-ca-${slot}`} className="text-sm font-medium text-slate-600 dark:text-slate-400">Ca {slot}</label>
+                                    <Input
+                                        id={`ai-yeu-cau-ca-${slot}`}
+                                        type="number" inputMode="decimal"
+                                        value={slotRequirements[slot as keyof DailyRequirements]}
+                                        onChange={e => setSlotRequirements(prev => ({...prev, [slot]: parseInt(e.target.value)}))}
+                                        className="mt-1"
+                                    />
+                                </div>
+                            ))}
+                         </div>
+                    </div>
+                </div>
+
             </div>
         </Modal>
     );

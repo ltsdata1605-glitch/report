@@ -1,17 +1,22 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { fileNhanVien } from './helpers/phanCaFixture';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { appPath } from './helpers/appBase';
 
 /**
  * Phân Ca — 2 hành trình trước chỉ có unit test (user-journey-matrix, 2026-10-30): xuất Google Sheet và gợi ý ca xoay bằng AI.
- * Chế độ Dùng Thử, KHÔNG gọi dịch vụ thật:
+ * Không đăng nhập (lối vào kiểm thử đã bị chủ dự án xoá 2026-11-18 → dựng PhanCaView qua tests/e2e/helpers/phanCaHarness.tsx),
+ * KHÔNG gọi dịch vụ thật:
  *  - Đăng nhập Google (popup lấy quyền Sheets) được thay bằng module giả qua route của dev server — chỉ trong bài test.
  *  - sheets.googleapis.com / googleapis.com/drive và hàm generateWithGemini trả lời giả; bài test soi NỘI DUNG app gửi đi.
  */
 async function vaoPhanCaCoNhanVien(page: Page, loi: string[]) {
     page.on('pageerror', e => loi.push(e.message));
-    await page.goto('/?tab=tools-phanca');
-    await vaoLoiKiemThu(page);
+    await page.goto('/');
+    // Dev server lần đầu gặp phụ thuộc chưa tối ưu sẽ tự tải lại trang 1 lần → dựng lại harness nếu có lượt tải lại đó.
+    const dung = () => page.evaluate(async (duongDan) => (await import(duongDan)).mountHarness(), appPath('/tests/e2e/helpers/phanCaHarness.tsx')).catch(() => undefined);
+    const taiLai = page.waitForEvent('load', { timeout: 8_000 }).then(() => true, () => false);
+    await dung();
+    if (await taiLai) { await page.waitForLoadState('load'); await dung(); }
     await expect(page.getByRole('button', { name: 'Tạo lịch' })).toBeVisible({ timeout: 30_000 });
     await page.locator('input[type="file"]').first().setInputFiles(fileNhanVien());
     const modal = page.getByRole('dialog', { name: /Cấu Hình Nhập Nhân Viên/i });
@@ -68,24 +73,30 @@ export const loginWithGoogleForceConsent = async () => { sessionStorage.setItem(
 test('gợi ý ca xoay bằng AI: gửi yêu cầu cho đúng bộ phận, hiện gợi ý, Áp dụng vào danh sách ca', async ({ page }) => {
     const loi: string[] = [];
     let prompt = '';
+    // Mẫu dài ĐÚNG số NV của bộ phận (BP All In One = 8 người trong file mẫu), chỉ mã đang dùng — bản AI cũ ⌈N/2⌉ mục đã bỏ.
+    const AI = ['123', '456', '2345', '23', '45', '123', '456', '45'];
     await page.route(/generateWithGemini/, async r => {
         prompt = JSON.parse(r.request().postData() || '{}')?.data?.prompt || '';
-        await r.fulfill({ json: { result: { ca_xoay: ['123', '456', '2345', '23'] } } });
+        await r.fulfill({ json: { result: { ca_xoay: AI } } });
     });
     await vaoPhanCaCoNhanVien(page, loi);
     await page.getByRole('button', { name: 'Ca Xoay' }).click();
     const mau = page.getByRole('dialog', { name: /Quản Lý Mẫu Ca Xoay/i });
     await expect(mau).toBeVisible();
     await mau.getByRole('button', { name: 'Gợi ý AI' }).click();
-    const ai = page.getByRole('dialog', { name: /Gợi Ý Ca Xoay Bằng AI/i });
+    const ai = page.getByRole('dialog', { name: /Gợi Ý Ca Xoay cho/i });
     await expect(ai).toBeVisible();
-    await ai.getByRole('button', { name: 'Tạo Gợi Ý' }).click();
-    await expect(ai.getByRole('button', { name: 'Áp Dụng' })).toBeEnabled({ timeout: 15_000 });
+    // Mở là đã có mẫu tính toán + bảng Dự kiến; "Hỏi AI" thay bằng mẫu AI (đã kiểm hợp lệ) và đánh giá cùng cách.
+    await expect(ai.getByTestId('du-kien-ca-xoay')).toBeVisible();
+    await ai.getByRole('button', { name: 'Hỏi AI' }).click();
+    await expect(ai.getByRole('heading', { name: 'Kết quả từ AI' })).toBeVisible({ timeout: 15_000 });
     expect(prompt).toContain('ca_xoay');
     expect(prompt.toUpperCase()).toContain('ALL IN ONE'); // đúng bộ phận đang chọn
+    expect(prompt).toContain('ĐÚNG 8 mục');
     await ai.getByRole('button', { name: 'Áp Dụng' }).click();
     await expect(ai).toBeHidden();
-    // Danh sách ca của bộ phận nhận đúng 4 ca AI gợi ý.
-    for (const ca of ['123', '456', '2345', '23']) await expect(mau.locator(`input[value="${ca}"]`).first()).toBeAttached();
+    // Danh sách ca của bộ phận nhận đúng các ca AI gợi ý.
+    for (const ca of new Set(AI)) await expect(mau.locator(`input[value="${ca}"]`).first()).toBeAttached();
+    await expect(mau.locator('input[value="2345"]')).toHaveCount(1);
     expect(loi).toEqual([]);
 });

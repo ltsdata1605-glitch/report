@@ -54,6 +54,8 @@ import { abbreviateVietnameseName } from './utils/stringUtils';
 import { DEFAULT_DEPARTMENT_PATTERNS, rotateArray, ZERO_REQUIREMENTS } from './constants';
 import { resolveDepartmentRequirement, summarizeCoverage, patternSupplyPerSlot, TIME_SLOTS } from './utils/requirements';
 import { findKhoCompositionIssues } from './utils/khoComposition';
+import { suggestRotationPattern, roleCodeMinimums } from './utils/patternOptimizer';
+import { normalizePatternCode } from './utils/patternValidation';
 const App: React.FC = () => {
   const {
     isImportingRef,
@@ -462,15 +464,25 @@ const App: React.FC = () => {
     () => resolveDepartmentRequirement(departmentFilter, requirementsByDept, dailyRequirements),
     [departmentFilter, requirementsByDept, dailyRequirements],
   );
-  const coverage = useMemo(
-    () => summarizeCoverage(staffList.filter(s => s.department === departmentFilter), scheduleConfig, viewRequirement, departmentFilter),
-    [staffList, scheduleConfig, viewRequirement, departmentFilter],
-  );
+  const coverage = useMemo(() => {
+    // Chưa có lịch cho bộ phận này (đang chờ tự sinh / chưa bấm Tạo lịch) → không đối chiếu, tránh báo "thiếu" toàn bảng.
+    const deptStaff = staffList.filter(s => s.department === departmentFilter && s.schedule.some(info => !!info?.shift));
+    return deptStaff.length > 0 ? summarizeCoverage(deptStaff, scheduleConfig, viewRequirement, departmentFilter) : null;
+  }, [staffList, scheduleConfig, viewRequirement, departmentFilter]);
   // Mẫu ca của bộ phận tự cấp bao nhiêu người mỗi khung (khi cả bộ phận đi làm) — nguyên nhân chính của DƯ (đo 2026-12-01: ~90%).
   const patternSupply = useMemo(
     () => patternSupplyPerSlot(departmentPatterns[departmentFilter] || [], staffCountByDept[departmentFilter] || 0),
     [departmentPatterns, departmentFilter, staffCountByDept],
   );
+  // Mức dư THẤP NHẤT có thể với số người + mã ca của bộ phận (tính như Gợi ý ca xoay, vài chục ms): mẫu đang dùng đã ở mức này
+  // thì không khuyên "dùng Gợi ý" nữa (tránh vòng lặp vô nghĩa) mà nói rõ phần dư là bắt buộc.
+  const minimalOverPerDay = useMemo(() => {
+    const staffCount = staffCountByDept[departmentFilter] || 0;
+    const codes = [...new Set((departmentPatterns[departmentFilter] || []).map(c => normalizePatternCode(c)).filter((c): c is string => !!c))];
+    if (!viewRequirement || staffCount === 0 || codes.length === 0) return null;
+    const best = suggestRotationPattern({ staffCount, requirements: viewRequirement, allowedCodes: codes, maxHoursPerMonth: 208, mode: 'match', minCodeCounts: roleCodeMinimums(rules) });
+    return best.evaluation ? best.evaluation.personSlotsOver / 30 : null;
+  }, [staffCountByDept, departmentFilter, departmentPatterns, viewRequirement, rules]);
   const khoIssues = useMemo(() => findKhoCompositionIssues(staffList, scheduleConfig, rules), [staffList, scheduleConfig, rules]);
   const handleEditRule = useCallback((k: 'kho' | 'tn' | 'gh') => {
     setEditingRuleKey(k);
@@ -702,6 +714,9 @@ const App: React.FC = () => {
                  const supplyText = patternSupply.map(v => Math.round(v)).join('/');
                  // Mẫu ca tự cấp dư ≥ 1 người ở khung nào đó → dư trong lịch là do MẪU, không phải do bộ xếp lịch.
                  const patternOverSupplies = TIME_SLOTS.some((slot, i) => patternSupply[i] - (viewRequirement[slot] || 0) >= 1);
+                 const patternOverPerDay = TIME_SLOTS.reduce((sum, slot, i) => sum + Math.max(0, patternSupply[i] - (viewRequirement[slot] || 0)), 0);
+                 // Mẫu đã ở mức dư thấp nhất có thể (vd 31 người, cần ≥1 mục 2345 cho Giao hàng → dư tối thiểu 2 người·khung/ngày).
+                 const overIsMinimal = minimalOverPerDay !== null && patternOverPerDay <= minimalOverPerDay + 0.5;
                  const title = coverage.cellsUnder > 0
                    ? `Lịch thiếu người ở ${coverage.cellsUnder} ô (ngày × khung)${coverage.cellsOver > 0 ? `, dư ở ${coverage.cellsOver} ô` : ''} so với Yêu cầu`
                    : `Lịch dư trung bình ${fmt(coverage.overPerDay)} người·khung mỗi ngày so với Yêu cầu`;
@@ -713,7 +728,9 @@ const App: React.FC = () => {
                      action={{ label: 'Mở Ca Xoay → Gợi ý khớp yêu cầu', onClick: () => setEditPatternModalOpen(true) }}
                      data-testid="phanca-doi-chieu-yeu-cau"
                    >
-                     {patternOverSupplies
+                     {patternOverSupplies && overIsMinimal && coverage.cellsUnder === 0
+                       ? `Đây là mức dư thấp nhất có thể với ${staffCountByDept[departmentFilter] || 0} người và các mã ca của bộ phận (mỗi người làm mỗi ngày, mẫu cần đủ mã ca cho Kho/Thu Ngân/Giao Hàng). Muốn bớt dư nữa: thêm mã ca ngắn vào mẫu, tăng Yêu cầu, hoặc cho bớt người làm ở bộ phận này.`
+                       : patternOverSupplies
                        ? `Nguyên nhân chính: mẫu ca xoay của bộ phận cấp sẵn ${supplyText} người mỗi khung khi cả bộ phận đi làm, trong khi Yêu cầu là ${reqText}. Bộ xếp lịch không tự cắt giờ công của nhân viên — dùng Gợi ý ca xoay để tạo mẫu khớp Yêu cầu (xem trước số người và giờ công/người trước khi áp dụng).`
                        : coverage.cellsUnder > 0
                          ? 'Thường do có người nghỉ/bận hôm đó mà mẫu ca không đủ mã ca để bù. Kiểm tra lịch bận, hoặc tạo mẫu có dự phòng người nghỉ trong Gợi ý ca xoay.'
