@@ -28,6 +28,8 @@ interface EditPatternModalProps {
   nams: StaffInitialData[];
   nus: StaffInitialData[];
   rules: SchedulingRules;
+  /** Số ngày của lịch đang xếp — cho Gợi ý ca xoay tính giờ công/tháng đúng tháng. */
+  duration?: number;
 }
 
 interface PreviewStats {
@@ -36,7 +38,7 @@ interface PreviewStats {
 }
 
 
-const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, allDepartments, onClose, onSave, staffCountByDept, getRequirement, onRequirementsUpdate, shiftDefinitions, onShiftDefinitionsUpdate, nams, nus, rules }) => {
+const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, allDepartments, onClose, onSave, staffCountByDept, getRequirement, onRequirementsUpdate, shiftDefinitions, onShiftDefinitionsUpdate, nams, nus, rules, duration }) => {
   const [patternsByDept, setPatternsByDept] = useState(currentPatterns);
   const [selectedDept, setSelectedDept] = useState<string>(allDepartments[0] || '');
   const [previewStats, setPreviewStats] = useState<PreviewStats | null>(null);
@@ -519,6 +521,7 @@ const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, al
             dailyRequirements={reqsForAi}
             rules={rules}
             currentCodes={currentCodes}
+            days={duration}
         />
     )}
     </>

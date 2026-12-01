@@ -9676,3 +9676,23 @@ Unit: vòng xoay theo bộ phận; gán vai trò giữ số người; luật 56/
 bù theo Yêu cầu bán hàng); bộ tối ưu mẫu ca (kịch bản chủ dự án, ca không khả thi, trần giờ, mã vai trò bắt buộc, thứ tự không
 "tối→sáng"); cơ cấu Kho thứ 2/5 sau cả pipeline. Mô phỏng trước/sau bằng `scratchpad/sim/baseline.ts`. E2E: lối vào kiểm thử
 không đăng nhập đã bị chủ dự án xoá 18/11 → dựng `PhanCaView` thật qua harness (tests/e2e/helpers), dữ liệu gieo IndexedDB.
+
+### Kết quả đã đo (2026-12-01)
+Mô phỏng cả pipeline (sinh lịch + tinh chỉnh), 31 NV, tháng 10/2026, Yêu cầu 8/13/12/12/17/8:
+
+| Kịch bản | CA1 | CA2 | CA3 | CA4 | CA5 | CA6 | Dư/ngày | Ô thiếu |
+|---|---|---|---|---|---|---|---|---|
+| Mẫu cũ — trước sửa | 9–12 | 15–21 | 13–17 | 13–18 | 17–20 | 9–14 | 19,3 | 0 |
+| Mẫu cũ — sau sửa (không tự cắt giờ) | 10–11 | 18–19 | 14–15 | 14–15 | 18–19 | 10–11 | 16,8 | 0 |
+| Mẫu gợi ý "Khớp yêu cầu" | 8 | 15 | 12 | 12–13 | 17 | 8–9 | 2,5 | 0 |
+| Mẫu gợi ý + 4 ngày nghỉ/NV | 8 | 13–14 | 12 | 12–13 | 17 | 8–9 | 1,1 | 0 |
+
+CA2 dư 2 là tối thiểu (chứng minh tay: mẫu cần ≥1 mục 2345 cho Giao hàng). "Tạo Nhanh" cũ: 256h/NV, CA5 25 người.
+Rà soát đối kháng (dở dang vì hết hạn mức, kịch bản của nhóm rà soát chạy lại được) tìm thêm và đã sửa: bù thiếu ưu tiên CẮT giờ
+(123→56 −3,5h) → nay ưu tiên đổi ít giờ nhất (cắt còn −7h thay vì −91,5h/tháng); bộ tối ưu tính tháng 30 ngày trong khi lịch 31 ngày
+và không chừa giờ cho ca vai trò → chế độ "Dùng đủ giờ công" ra người 229h; nay tính đúng số ngày + chừa ca vai trò dài nhất (max 209h,
+2 người > 208h thay vì 11). Các bước cân bằng trong autoRefineSchedule trước đây đổi ca vào buổi NV báo bận (lỗi cũ) — đã chặn.
+E2E: lối vào kiểm thử không đăng nhập đã bị xoá 18/11 nên mọi spec dùng vaoLoiKiemThu() hỏng; Phân Ca dùng harness
+`tests/e2e/helpers/phanCaHarness.tsx` (dựng PhanCaView + LayoutProvider + 2 khe thanh công cụ), đạt Chromium + WebKit.
+Còn lại (ngoài phạm vi): 4 lỗi typecheck + 6 test đơn vị đỏ có sẵn ở In Sticker/LINE (commit 7bae140, fa87b63 của chủ dự án);
+`StickerModeToolbar.tsx:60` tham chiếu `onSelectEvent` không tồn tại → nhánh điện thoại có thể lỗi khi render.

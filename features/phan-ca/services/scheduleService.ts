@@ -192,8 +192,9 @@ function generateSchedule(
                             // Bỏ khung nào đang vừa đủ / đang thiếu → tạo (thêm) thiếu ở khung đó: không nhận.
                             if (SLOTS.some(slot => info.shift.includes(slot) && !code.includes(slot) && cov[slot] <= (req[slot] || 0))) continue;
                             const delta = codeHours(code) - codeHours(info.shift);
-                            // Ưu tiên: bù được nhiều → thêm ít giờ → người đang ít giờ trong tháng (công bằng).
-                            const score = gain * 1000 - delta * 10 - (monthHours.get(staff.id) || 0) / 100;
+                            // Ưu tiên: bù được nhiều → ĐỔI ÍT GIỜ NHẤT theo cả hai chiều (vd 123→456 −0,5h hơn 123→56 −3,5h: dời người
+                            // từ khung dư sang khung thiếu mà không cắt/không cộng dồn giờ công) → người đang ít giờ trong tháng (công bằng).
+                            const score = gain * 1000 - Math.abs(delta) * 10 - (monthHours.get(staff.id) || 0) / 100;
                             if (!best || score > best.score) best = { staff, code, score, delta };
                         }
                     }

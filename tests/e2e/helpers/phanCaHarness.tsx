@@ -8,8 +8,8 @@
  *
  * `seed` (tuỳ chọn) gieo sẵn 1 siêu thị: nhân viên, mẫu ca, quy tắc, Yêu cầu — để đi thẳng vào màn có lịch.
  * Ẩn #root (màn đăng nhập) và gắn vào <body> để Modal (portal ra body) nổi đúng lớp như trong app. Bọc LayoutProvider với
- * `?tab=tools-phanca` và dựng sẵn `#global-header-actions` — thanh công cụ laptop của Phân Ca (Ca Xoay, Xuất Sheet…) portal vào
- * đó giống khung app thật.
+ * `?tab=tools-phanca` và dựng sẵn 2 khe như khung app thật: `#global-header-actions` (thanh công cụ laptop của Phân Ca — Ca Xoay,
+ * Xuất Sheet… portal vào đó) và `#mobile-topbar-actions` (khe nút thanh trên iPhone).
  */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -51,7 +51,9 @@ export async function mountHarness(seed?: PhanCaSeed): Promise<void> {
     document.body.appendChild(host);
     createRoot(host).render(
         <LayoutProvider>
-            <div id="global-header-actions" className="flex justify-end p-2" />
+            {/* Hai khe của khung app (App.tsx): thanh laptop + khe nút trên thanh iPhone. */}
+            <div id="global-header-actions" className="hidden lg:flex justify-end p-2" />
+            <div id="mobile-topbar-actions" className="lg:hidden flex justify-end p-2" />
             <PhanCaView />
         </LayoutProvider>,
     );

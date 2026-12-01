@@ -24,6 +24,8 @@ interface AiSuggestPatternModalProps {
   rules: SchedulingRules;
   /** Mã ca đang có trong mẫu của bộ phận — làm danh sách "ca thường dùng" mặc định (gợi ý dùng đúng các ca cửa hàng đang chạy). */
   currentCodes?: string[];
+  /** Số ngày của lịch đang xếp (28–31) — giờ công/tháng và trần tính đúng tháng này. */
+  days?: number;
 }
 
 const DEFAULT_COMMON_SHIFTS = '123, 456, 2345, 12, 56, 23, 45';
@@ -38,7 +40,7 @@ const rulesToShiftList = (roleRules: { [shiftCode: string]: number }): { code: s
     return entries.length > 0 ? entries.map(([code, count]) => ({ code, count })) : [{ code: '', count: 1 }];
 };
 
-const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, onApply, departmentName, nams, nus, dailyRequirements, rules, currentCodes }) => {
+const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, onApply, departmentName, nams, nus, dailyRequirements, rules, currentCodes, days = 31 }) => {
     const { functions } = useAuth();
     const initialStaffInDept = useMemo(() => {
         const namCount = nams.filter(n => n.department === departmentName).length;
@@ -86,18 +88,19 @@ const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, 
         gh: Object.fromEntries(specialShifts.gh.shifts.filter(x => x.code.trim()).map(x => [x.code.trim(), x.count])),
     }), [specialShifts]);
     const allowedCodeList = useMemo(() => [...new Set([...commonShifts.split(',').map(x => x.trim()).filter(Boolean), ...Object.keys(roleMinimums)])], [commonShifts, roleMinimums]);
-    const evaluation = useMemo(() => suggestion ? evaluateRotationPattern(suggestion, totalStaff, slotRequirements, hourConfig, 30) : null,
-        [suggestion, totalStaff, slotRequirements, hourConfig]);
+    const evaluation = useMemo(() => suggestion ? evaluateRotationPattern(suggestion, totalStaff, slotRequirements, hourConfig, days) : null,
+        [suggestion, totalStaff, slotRequirements, hourConfig, days]);
     const runOptimizer = useCallback(() => suggestRotationPattern({
         staffCount: totalStaff,
         requirements: slotRequirements,
         allowedCodes: allowedCodeList,
         maxHoursPerMonth: maxHours,
+        days,
         mode,
         hourConfig,
         expectedAbsentPerDay: expectedAbsent,
         minCodeCounts: roleMinimums,
-    }), [totalStaff, slotRequirements, allowedCodeList, maxHours, mode, hourConfig, expectedAbsent, roleMinimums]);
+    }), [totalStaff, slotRequirements, allowedCodeList, maxHours, days, mode, hourConfig, expectedAbsent, roleMinimums]);
 
     const validateSuggestion = useCallback((candidate: unknown[]): string[] => {
         const allowedCodes = allowedCodeList;
@@ -485,8 +488,8 @@ Trả về JSON đúng định dạng: {"ca_xoay": ["mã ca", ...]} với đúng
                                             </tbody>
                                         </table>
                                         <p className="mt-2 text-xs text-slate-600">
-                                            Giờ công mỗi người/tháng: <strong>{evaluation.hoursPerPerson.min === evaluation.hoursPerPerson.max ? evaluation.hoursPerPerson.avg : `${evaluation.hoursPerPerson.min}–${evaluation.hoursPerPerson.max}`}h</strong> (trần {maxHours}h, chưa trừ ngày nghỉ)
-                                            {' · '}Dư {Math.round(evaluation.personSlotsOver / 30 * 10) / 10} · thiếu {Math.round(evaluation.personSlotsUnder / 30 * 10) / 10} người·khung/ngày
+                                            Giờ công mỗi người/tháng: <strong>{evaluation.hoursPerPerson.min === evaluation.hoursPerPerson.max ? evaluation.hoursPerPerson.avg : `${evaluation.hoursPerPerson.min}–${evaluation.hoursPerPerson.max}`}h</strong> (tháng {days} ngày, trần {maxHours}h, chưa trừ ngày nghỉ; ai nhận ca Giao hàng/Kho/Thu Ngân dài hơn sẽ lệch thêm vài giờ)
+                                            {' · '}Dư {Math.round(evaluation.personSlotsOver / days * 10) / 10} · thiếu {Math.round(evaluation.personSlotsUnder / days * 10) / 10} người·khung/ngày
                                             {evaluation.shortRestTransitions > 0 ? ` · ${evaluation.shortRestTransitions} chỗ nghỉ < 12 tiếng giữa 2 ngày` : ''}
                                         </p>
                                     </div>
@@ -495,8 +498,8 @@ Trả về JSON đúng định dạng: {"ca_xoay": ["mã ca", ...]} với đúng
                                 {aiWorseThanOptimized && optimized && (
                                     <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-control text-xs text-amber-800">
                                         Gợi ý AI lệch Yêu cầu nhiều hơn phương án tính toán
-                                        (AI: dư {Math.round((evaluation?.personSlotsOver ?? 0) / 30 * 10) / 10}, thiếu {Math.round((evaluation?.personSlotsUnder ?? 0) / 30 * 10) / 10};
-                                        tính toán: dư {Math.round((optimized.evaluation?.personSlotsOver ?? 0) / 30 * 10) / 10}, thiếu {Math.round((optimized.evaluation?.personSlotsUnder ?? 0) / 30 * 10) / 10} người·khung/ngày).
+                                        (AI: dư {Math.round((evaluation?.personSlotsOver ?? 0) / days * 10) / 10}, thiếu {Math.round((evaluation?.personSlotsUnder ?? 0) / days * 10) / 10};
+                                        tính toán: dư {Math.round((optimized.evaluation?.personSlotsOver ?? 0) / days * 10) / 10}, thiếu {Math.round((optimized.evaluation?.personSlotsUnder ?? 0) / days * 10) / 10} người·khung/ngày).
                                         <Button variant="inline-link" className="ml-1 text-xs font-semibold" onClick={() => { setSuggestion(optimized.pattern); setSource('quick'); setFeasibilityWarnings([...optimized.warnings, ...checkFeasibility(optimized.pattern)]); }}>
                                             Dùng phương án tính toán
                                         </Button>

@@ -26,7 +26,7 @@ describe('Phân Ca — gợi ý mẫu ca xoay khớp Yêu cầu', () => {
       expect(slot.min).toBeGreaterThanOrEqual(slot.required);
     }
     // Tối ưu chứng minh bằng tay: có ≥1 mục 2345 (để gán Giao hàng không lệch) thì dư tối thiểu = 2 người·khung/ngày.
-    expect(e.personSlotsOver / 30).toBe(2);
+    expect(e.personSlotsOver / 31).toBe(2); // kỳ mặc định 31 ngày (trần giờ tính cho tháng dài nhất)
     expect(e.hoursPerPerson.max).toBeLessThanOrEqual(208);
     expect(e.shortRestTransitions).toBe(0);
     for (const [code, n] of Object.entries(ROLES)) expect(r.counts[code]).toBeGreaterThanOrEqual(n);
@@ -76,7 +76,7 @@ describe('Phân Ca — gợi ý mẫu ca xoay khớp Yêu cầu', () => {
     const r = suggestRotationPattern({ staffCount: 60, requirements: req, allowedCodes: codes, maxHoursPerMonth: 208, mode: 'match', minCodeCounts: ROLES });
     expect(performance.now() - t).toBeLessThan(3000);
     expect(r.evaluation!.personSlotsUnder).toBe(0);
-    expect(r.evaluation!.personSlotsOver / 30).toBeLessThanOrEqual(2);
+    expect(r.evaluation!.personSlotsOver / 31).toBeLessThanOrEqual(2);
     expect(r.evaluation!.hoursPerPerson.max - r.evaluation!.hoursPerPerson.min).toBeLessThan(15); // trước khi xét cửa sổ 30 ngày: 153–243h
   });
 

@@ -35,6 +35,7 @@ export interface PatternSuggestionInput {
   expectedAbsentPerDay?: number;
   /** Số mục tối thiểu của mã ca vai trò (vd {123: 3, 456: 3, 2345: 1}) để gán Kho/TN/GH đổi chéo được, không lệch số người. */
   minCodeCounts?: Record<string, number>;
+  /** Số ngày của kỳ lịch (tháng đang xếp). Mặc định 31 — trần giờ tính cho tháng dài nhất. */
   days?: number;
   slotTimes?: Record<string, { startTime: string; endTime: string }>;
 }
@@ -338,7 +339,7 @@ export const evaluateRotationPattern = (
   staffCount: number,
   requirements: DailyRequirements,
   hourConfig: Record<string, number> = HOURS_CONFIG,
-  days = 30,
+  days = 31,
   slotTimes: Record<string, { startTime: string; endTime: string }> = DEFAULT_SHIFT_DEFINITIONS,
 ): PatternEvaluation | null => {
   const codes = pattern.map(c => normalizePatternCode(c)).filter((c): c is string => !!c);
@@ -382,7 +383,7 @@ export const suggestRotationPattern = (input: PatternSuggestionInput): PatternSu
   const hc = input.hourConfig ?? HOURS_CONFIG;
   const times = input.slotTimes ?? DEFAULT_SHIFT_DEFINITIONS;
   const N = Math.floor(input.staffCount);
-  const days = input.days ?? 30;
+  const days = input.days ?? 31;
   const absent = Math.max(0, Math.min(N - 1, Math.round(input.expectedAbsentPerDay ?? 0)));
   const L = N;
   const warnings: string[] = [];
@@ -434,7 +435,10 @@ export const suggestRotationPattern = (input: PatternSuggestionInput): PatternSu
       }
       mix = solveMix({ ...base, req: reqOcc, capTotal, requireFull: false }) ?? noCap;
     } else if (input.mode === 'hours') {
-      const target = Math.min(capTotal, capFor(input.targetHoursPerMonth ?? capHours));
+      // Chừa khoảng cho ca vai trò dài nhất (vd Giao hàng 2345 = 12h): gán Kho/TN/GH đổi chéo mã ca nên tổng giờ không đổi
+      // nhưng người nhận ca dài tăng giờ (đo: chế độ này không chừa → có người 229h/tháng 31 ngày).
+      const roleHeadroom = Math.max(0, ...codes.filter((c, i) => minCount[i] > 0).map(c => c.hours / SCALE));
+      const target = Math.min(capTotal, capFor((input.targetHoursPerMonth ?? capHours) - roleHeadroom));
       if (mix.hours < target) {
         // Hệ số α lớn nhất để đủ "α × Yêu cầu" (phần dư rải theo tỉ lệ các khung) mà tổng giờ ≤ mục tiêu.
         let lo = 1, hi = 3;

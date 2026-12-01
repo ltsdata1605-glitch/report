@@ -480,9 +480,9 @@ const App: React.FC = () => {
     const staffCount = staffCountByDept[departmentFilter] || 0;
     const codes = [...new Set((departmentPatterns[departmentFilter] || []).map(c => normalizePatternCode(c)).filter((c): c is string => !!c))];
     if (!viewRequirement || staffCount === 0 || codes.length === 0) return null;
-    const best = suggestRotationPattern({ staffCount, requirements: viewRequirement, allowedCodes: codes, maxHoursPerMonth: 208, mode: 'match', minCodeCounts: roleCodeMinimums(rules) });
-    return best.evaluation ? best.evaluation.personSlotsOver / 30 : null;
-  }, [staffCountByDept, departmentFilter, departmentPatterns, viewRequirement, rules]);
+    const best = suggestRotationPattern({ staffCount, requirements: viewRequirement, allowedCodes: codes, maxHoursPerMonth: 208, mode: 'match', minCodeCounts: roleCodeMinimums(rules), days: duration });
+    return best.evaluation ? best.evaluation.personSlotsOver / duration : null;
+  }, [staffCountByDept, departmentFilter, departmentPatterns, viewRequirement, rules, duration]);
   const khoIssues = useMemo(() => findKhoCompositionIssues(staffList, scheduleConfig, rules), [staffList, scheduleConfig, rules]);
   const handleEditRule = useCallback((k: 'kho' | 'tn' | 'gh') => {
     setEditingRuleKey(k);
@@ -843,6 +843,7 @@ const App: React.FC = () => {
         nams={nams}
         nus={nus}
         rules={rules}
+        duration={duration}
       />}
       {isImportModalOpen && <ImportStaffModal staffList={importedStaff} onClose={() => setImportModalOpen(false)} onConfirm={handleConfirmImport} existingSupermarkets={supermarkets} />}
       {isEditShiftModalOpen && editingCellInfo && <EditShiftModal info={editingCellInfo} onClose={() => setEditShiftModalOpen(false)} onSave={handleSaveShift} onFindSolution={() => null} onConfirmReplacement={() => {}} onConfirmDaySwap={() => {}} onFindSolutionForDemotion={() => null} onConfirmSwapAndChange={() => {}} rules={rules} allStaff={staffList} dailyRequirements={resolveDepartmentRequirement(editingCellInfo.department, requirementsByDept, dailyRequirements) ?? ZERO_REQUIREMENTS} busySchedule={busySchedule} onConfirmCutShift={()=>{}} onConfirmNormalSwap={handleSwapShifts} onConfirmCutAndSwap={()=>{}} onConfirmMultipleChanges={(a) => {

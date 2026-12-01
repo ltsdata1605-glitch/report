@@ -82,7 +82,8 @@ test('Phân Ca: chẩn đoán dư người do mẫu ca → gợi ý mẫu khớp
     await expect(duKien).toBeInViewport(); // kết quả nằm TRÊN phần cấu hình — thấy ngay, không phải cuộn
     const hangDuKien = duKien.locator('tbody tr').nth(1).locator('td');
     await expect(hangDuKien).toHaveText(['Dự kiến/ngày', '8', '15', '12', '12', '17', '8']);
-    await expect(goiY).toContainText(/Giờ công mỗi người\/tháng: 1[6-7]\d/);
+    // Tháng 10/2026 có 31 ngày: mỗi người đi đủ 31 mục của mẫu → ~180h (trần 208h).
+    await expect(goiY).toContainText(/Giờ công mỗi người\/tháng: 1[6-8]\d(\.\d)?h \(tháng 31 ngày/);
     await chup(page, '2-goi-y-khop-yeu-cau');
 
     // "Dùng đủ giờ công": dư rải theo tỉ lệ, vẫn không khung nào dưới Yêu cầu.
