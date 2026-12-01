@@ -9696,3 +9696,38 @@ E2E: lối vào kiểm thử không đăng nhập đã bị xoá 18/11 nên mọ
 `tests/e2e/helpers/phanCaHarness.tsx` (dựng PhanCaView + LayoutProvider + 2 khe thanh công cụ), đạt Chromium + WebKit.
 Còn lại (ngoài phạm vi): 4 lỗi typecheck + 6 test đơn vị đỏ có sẵn ở In Sticker/LINE (commit 7bae140, fa87b63 của chủ dự án);
 `StickerModeToolbar.tsx:60` tham chiếu `onSelectEvent` không tồn tại → nhánh điện thoại có thể lỗi khi render.
+
+## Đợt 4 — TN "Chỉ Nữ" không có tác dụng, "Ưu tiên SBH Nữ cao hơn" ra Nam cao hơn (2026-12-01)
+
+Ảnh chủ dự án (tháng 12/2026, 31 NV "BP All In One - ĐMX"): quy tắc Thu Ngân chọn "Chỉ Nữ" nhưng V.Minh, T.Anh (Nam) vẫn có
+ca "456 TN"; chọn "Ưu tiên SBH: Nữ cao hơn +5h" nhưng Nam 48–58h SBH, Nữ 41h. Mô phỏng chính hàm của app (16 Nam/15 Nữ, tháng 12,
+TN {456:1} Chỉ Nữ, không tính TN vào SBH, Nữ +5h) ra đúng hình đó: Nam 48–59h, Nữ 34–41h.
+
+### Nguyên nhân (đã đo)
+1. **Các bước tinh chỉnh không biết quy tắc giới tính.** `autoRefineSchedule` không nhận `rules`: GH viết cứng "Nam", Kho chỉ "cùng
+   giới" ở vài bước, TN KHÔNG kiểm gì — `balanceSpecificRole('TN', 'All')` (khi không tính TN vào SBH), cân bằng cuối tuần, phân bổ
+   thứ trong tuần, giãn khoảng cách, bước chấm điểm tổng hợp đều đẩy TN sang Nam. Đo: bước xếp lịch 0 ca TN cho Nam → sau tinh chỉnh
+   10–30 ca.
+2. **`normalizeSchedulingRules` (đợt 30/11) trộn mã ca mặc định vào quy tắc đã lưu** → mã ca chủ dự án đã XOÁ tự quay lại khi mở
+   app (GH "2345", TN "123", Kho "123"/"456"). Ảnh có cả "234 GH" lẫn "2345 GH" ngày thường = 2 GH/ngày; GH chỉ Nam → Nam thêm ~23h
+   SBH, Nữ không thể bù (mô phỏng: Nam TB 55,9h, Nữ tối đa 39,6h — đúng bằng cận lý thuyết).
+3. **Cân bằng giới tính dừng sớm và bị bước sau xoá:** bước chuyển ca SBH Nam↔Nữ dừng khi còn cách mục tiêu 1,5h; bước "chấm điểm
+   tổng hợp" chạy cuối tối thiểu độ lệch SBH của CẢ nhóm (bỏ qua mục tiêu Nữ +5h) → kéo hai giới về bằng nhau.
+4. Giao diện không cho biết mục tiêu có đạt không, và khi KHÔNG THỂ đạt (Nam bắt buộc GH + Kho T2/T5 "2 Nam") thì im lặng.
+
+### Thiết kế sửa
+1. `normalizeSchedulingRules`: bảng mã ca đã lưu giữ NGUYÊN (chỉ dùng mặc định khi thiếu hẳn bảng). Dữ liệu đã bị trộn từ 30/11
+   không tự phân biệt được → báo chủ dự án kiểm lại quy tắc GH/TN/Kho.
+2. `autoRefineSchedule(..., rules)`: một hàm `genderFits(vai trò, người nhận)` theo `ghGender/khoGender/tnGender`, áp ở MỌI chỗ
+   chuyển vai trò sang người khác; `balanceSpecificRole` GH/TN dùng giới tính của quy tắc. Không truyền `rules` → giữ hành vi cũ
+   (GH Nam, Kho/TN không yêu cầu).
+3. Cân bằng Nam↔Nữ: mỗi lượt chọn nước đi làm khoảng cách tới mục tiêu GIẢM, chạy tới khi không giảm được nữa (không dừng ở 1,5h);
+   bước chấm điểm tổng hợp khi có ưu tiên giới tính: lệch trong từng giới + phạt độ lệch khỏi mục tiêu Nữ−Nam (thay vì lệch cả nhóm).
+4. `utils/sbhGender.ts`: SBH trung bình theo giới + CẬN LÝ THUYẾT (phần chỉ Nam làm được, chỉ Nữ, linh hoạt) → dải cảnh báo dưới
+   bảng thống kê: mục tiêu đạt/chưa đạt, vì sao không thể đạt (GH x ca/ngày, Kho T2/T5 "2 Nam"…), cách gỡ. Chip "Ưu tiên SBH" hiện
+   chênh Nữ−Nam thực tế.
+
+### Kiểm tra
+Unit: chuẩn hoá quy tắc không trả lại mã đã xoá; TN/GH/Kho "Chỉ Nam/Chỉ Nữ" đúng sau cả pipeline (có/không tính TN, có/không ưu
+tiên); Nữ +5h đạt khi khả thi; cận lý thuyết đúng số mô phỏng. E2E harness: không Nam nào có TN, chip báo đạt; thêm GH 2 ca/ngày →
+dải cảnh báo nói rõ không thể đạt.
