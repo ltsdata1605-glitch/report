@@ -18,7 +18,11 @@ interface LegendProps {
     onAutoAddWeekendShift1Change?: (checked: boolean) => void;
     sbhGenderBoost?: SbhGenderBoost;
     onSbhGenderBoostChange?: (boost: SbhGenderBoost) => void;
+    /** Chênh SBH trung bình Nữ − Nam THỰC TẾ của lịch đang xem + đã đạt mục tiêu "Ưu tiên SBH" chưa (null = không ưu tiên / chưa đo). */
+    sbhGenderGap?: { gap: number; reached: boolean } | null;
 }
+
+const fmtGap = (v: number) => (Math.round(v * 10) / 10).toLocaleString('vi-VN');
 
 const Legend: React.FC<LegendProps> = ({ 
     targets, 
@@ -31,7 +35,8 @@ const Legend: React.FC<LegendProps> = ({
     autoAddWeekendShift1 = false,
     onAutoAddWeekendShift1Change,
     sbhGenderBoost = { gender: null, hours: 5 },
-    onSbhGenderBoostChange
+    onSbhGenderBoostChange,
+    sbhGenderGap = null,
 }) => {
     return (
         <div className="mt-4">
@@ -163,6 +168,20 @@ const Legend: React.FC<LegendProps> = ({
                                     </div>
                                 )}
                             </div>
+                        )}
+
+                        {/* Kết quả thật của lịch đang xem — trước 2026-12-01 không hiện gì, chọn "Nữ cao hơn" mà Nam vẫn cao hơn cũng không biết.
+                            Ô riêng (không nhét vào ô chọn) để màn hẹp tự xuống dòng thay vì ép mất chữ của ô chọn. */}
+                        {onSbhGenderBoostChange && sbhGenderBoost.gender && sbhGenderGap && (
+                            <span
+                                data-testid="phanca-sbh-gioi-thuc-te"
+                                title="Giờ SBH trung bình của Nữ trừ của Nam trong lịch đang xem"
+                                className={`flex items-center gap-1 h-9 px-3 border whitespace-nowrap font-bold text-xs ${sbhGenderGap.reached ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700'}`}
+                            >
+                                <AppIcon name={sbhGenderGap.reached ? 'success' : 'warning'} size="xs" />
+                                {sbhGenderGap.reached ? 'Đạt' : 'Chưa đạt'}:{' '}
+                                {Math.abs(sbhGenderGap.gap) < 0.05 ? 'bằng nhau' : `${sbhGenderGap.gap > 0 ? 'Nữ' : 'Nam'} hơn ${fmtGap(Math.abs(sbhGenderGap.gap))}h`}
+                            </span>
                         )}
 
                         {/* TN in SBH toggle — pushed to right */}

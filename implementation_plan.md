@@ -9731,3 +9731,19 @@ TN {456:1} Chỉ Nữ, không tính TN vào SBH, Nữ +5h) ra đúng hình đó:
 Unit: chuẩn hoá quy tắc không trả lại mã đã xoá; TN/GH/Kho "Chỉ Nam/Chỉ Nữ" đúng sau cả pipeline (có/không tính TN, có/không ưu
 tiên); Nữ +5h đạt khi khả thi; cận lý thuyết đúng số mô phỏng. E2E harness: không Nam nào có TN, chip báo đạt; thêm GH 2 ca/ngày →
 dải cảnh báo nói rõ không thể đạt.
+
+### Kết quả đã đo (2026-12-01, đợt 4)
+Mô phỏng cả pipeline (sinh lịch + tinh chỉnh), tháng 12/2026, TN {456:1} "Chỉ Nữ", Kho mặc định + T2/T5 "2 Nam", tăng ca 2,5 T7-CN:
+
+| Kịch bản | TN cho Nam (trước → sau) | Nữ − Nam trước | Nữ − Nam sau | Cận lý thuyết |
+|---|---|---|---|---|
+| 16 Nam/15 Nữ, GH 234, không tính TN, Nữ +5h | 22 → 0 | +3,6h | **+5,2h** | ≤ +7,0h |
+| 16/15, GH 234, CÓ tính TN, Nữ +5h | 12 → 0 | −4,6h | **+4,8h** | — |
+| 14/17, GH 234, CÓ tính TN, Nữ +5h | 10 → 0 | −3,3h | **+5,2h** | — |
+| 16/15, GH 234 + 2345 (2 ca/ngày), không tính TN | 30 → 0 | −16,3h | −16,3h = tốt nhất | ≤ −16,3h → báo KHÔNG THỂ đạt |
+| 14/17, GH 234, không tính TN, Nữ +5h | 13 → 0 | −2,3h | −2,3h = tốt nhất | ≤ −2,3h → báo KHÔNG THỂ đạt |
+
+Không ưu tiên giới tính: kết quả giống code cũ (vd 16/15: −4,3h cả trước lẫn sau) — bước cân từng cá nhân đẩy chênh về đó,
+hành vi có sẵn, ngoài phạm vi. Unit 14 test mới; E2E harness `tests/e2e/phan-ca-uu-tien-sbh.spec.ts` (Chromium + WebKit) + kiểm
+cỡ iPhone 390px (ô "Đạt/Chưa đạt" tách riêng để không ép mất chữ ô chọn). Dữ liệu chủ dự án đã bị trộn mã từ 30/11 (vd GH thêm
+"2345") KHÔNG tự sửa được — dải cảnh báo chỉ ra "Giao hàng 234 + 2345 (2 ca/ngày)" và nút mở quy tắc Giao hàng để xoá.

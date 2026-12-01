@@ -17,7 +17,7 @@ import PhanCaView from '../../../features/phan-ca/PhanCaView';
 import { LayoutProvider } from '../../../contexts/LayoutContext';
 import * as idb from '../../../features/phan-ca/db/idb';
 import { DEFAULT_RULES } from '../../../features/phan-ca/constants';
-import type { DailyRequirements, SchedulingRules, StaffInitialData } from '../../../features/phan-ca/types';
+import type { DailyRequirements, SbhGenderBoost, SchedulingRules, StaffInitialData } from '../../../features/phan-ca/types';
 
 export interface PhanCaSeed {
     supermarket: string;
@@ -28,6 +28,8 @@ export interface PhanCaSeed {
     patterns: Record<string, string[]>;
     dailyRequirements?: DailyRequirements;
     rules?: SchedulingRules;
+    /** Cài đặt trên thanh Mục tiêu (lưu trong uiState như app thật). */
+    settings?: { includeTnInSbh?: boolean; autoAddWeekendShifts?: boolean; sbhGenderBoost?: SbhGenderBoost };
 }
 
 export async function mountHarness(seed?: PhanCaSeed): Promise<void> {
@@ -36,7 +38,7 @@ export async function mountHarness(seed?: PhanCaSeed): Promise<void> {
     if (seed) {
         const sm = seed.supermarket;
         await idb.saveData('meta_supermarkets', [sm]);
-        await idb.saveData('uiState', { monthYear: seed.monthYear, startDay: 1, duration: seed.duration ?? 31, lastSupermarket: sm });
+        await idb.saveData('uiState', { monthYear: seed.monthYear, startDay: 1, duration: seed.duration ?? 31, lastSupermarket: sm, ...(seed.settings ?? {}) });
         await idb.saveData(`${sm}::nams`, seed.nams);
         await idb.saveData(`${sm}::nus`, seed.nus);
         await idb.saveData(`${sm}::departmentPatterns`, seed.patterns);

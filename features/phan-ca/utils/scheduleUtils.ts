@@ -2,6 +2,7 @@
 import { StaffMember, StaffStats, ScheduleConfig, ScheduleTargets, BusySchedule, EditShiftModalInfo, ScheduleInfo, SolutionAction, BalancingFeedback, MonthlyStats } from '../types';
 import { HOURS_CONFIG, KHO_TN_MIN_GAP_DAYS, GH_MIN_GAP_DAYS } from '../constants';
 import { suggestRotationPattern } from './patternOptimizer';
+import { genderAllowedForRole, roleGenderRule, type RoleGenderRules, type SpecialRoleTag } from './rules';
 
 export const calculateTotalHours = (staff: StaffMember): number => {
     let total = 0;
@@ -129,9 +130,20 @@ export const recalculateStatsForStaff = (staff: StaffMember): StaffStats => {
  * Thuật toán Cân bằng SBH Đa tầng (Refined version)
  * Cập nhật mới: Ưu tiên cân bằng công bằng vào cuối tuần (Sales Protection)
  */
-export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleConfig, targets?: ScheduleTargets, busySchedule: BusySchedule = {}): StaffMember[] => {
+export const autoRefineSchedule = (
+    staffList: StaffMember[],
+    config: ScheduleConfig,
+    targets?: ScheduleTargets,
+    busySchedule: BusySchedule = {},
+    rules?: Partial<RoleGenderRules>,
+): StaffMember[] => {
     let refinedList = structuredClone(staffList);
     const includeTn = config.includeTn !== undefined ? config.includeTn : true;
+    // Điều kiện giới tính của từng vai trò (Quy tắc GH/Kho/TN: Chỉ Nam / Chỉ Nữ / Không yêu cầu). Trước 2026-12-01 các bước dưới
+    // KHÔNG nhận quy tắc: GH viết cứng "Nam", TN không kiểm gì → chọn TN "Chỉ Nữ" vẫn bị đổi sang Nam (đo: 10–30 ca/tháng).
+    // Mọi chỗ trao vai trò cho người khác phải qua genderFits. Không truyền `rules` → như mặc định (GH Nam, Kho/TN không yêu cầu).
+    const genderFits = (roleTag: string | undefined, staff: StaffMember) =>
+        !roleTag || !['GH', 'Kho', 'TN'].includes(roleTag) || genderAllowedForRole(rules, roleTag as SpecialRoleTag, staff.gender);
     
     // Fix: Mở rộng phạm vi cân bằng cho tất cả nhân viên vận hành (giống logic lúc phân ca)
     // Thay vì chỉ lọc "All In One", ta lọc loại trừ các bộ phận quản lý/tiếp đón
@@ -261,7 +273,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
     // thực sự làm thay đổi gì không, tránh chạy lại cân bằng SBH (tốn kém) một cách vô ích.
     const balanceSpecificRole = (roleTag: 'GH' | 'Kho' | 'TN', targetGender: 'Nam' | 'Nu' | 'All'): boolean => {
         const statKey = roleTag.toLowerCase() as keyof StaffStats;
-        const candidates = allInOneStaff.filter((s: StaffMember) => targetGender === 'All' || s.gender === targetGender);
+        const candidates = allInOneStaff.filter((s: StaffMember) => (targetGender === 'All' || s.gender === targetGender) && genderFits(roleTag, s));
 
         if (candidates.length < 2) return false;
 
@@ -397,9 +409,9 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
                     lSched && !lSched.role.includes('(') && lSched.role !== 'OFF' &&
                     sSched.shift === lSched.shift
                 ) {
-                    // Check logic giới tính: Nếu là GH thì LuckyStaff phải là Nam
+                    // Người nhận phải đúng giới tính quy tắc của vai trò (GH/Kho/TN — Chỉ Nam / Chỉ Nữ / Không yêu cầu)
                     const roleTag = sSched.role.match(/\(([^)]+)\)/)?.[1]; // GH, Kho, TN
-                    if (roleTag === 'GH' && luckyStaff.gender !== 'Nam') continue;
+                    if (!genderFits(roleTag, luckyStaff)) continue;
 
                     // Nếu là Kho, chỉ đổi cùng giới tính để đảm bảo cân bằng số lượng Kho theo giới tính
                     if (roleTag === 'Kho' && sufferingStaff.gender !== luckyStaff.gender) continue;
@@ -464,7 +476,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
                         oSched.shift === uSched.shift
                     ) {
                         const roleTag = oSched.role.match(/\(([^)]+)\)/)?.[1]; // GH, Kho, TN
-                        if (roleTag === 'GH' && underloaded.gender !== 'Nam') continue;
+                        if (!genderFits(roleTag, underloaded)) continue;
 
                         // Nếu là Kho, chỉ đổi cùng giới tính
                         if (roleTag === 'Kho' && overloaded.gender !== underloaded.gender) continue;
@@ -517,8 +529,8 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
                                 const partnerSafe = isKho ? isSafeForKho(partner, d) : isSafeForSpecial(partner, d, undefined, roleTag);
                                 if (partnerSafe) {
                                     if (!swapFitsBusy(staff, partner, d)) continue;
-                                    // Check giới tính nếu là GH
-                                    if (roleTag === 'GH' && partner.gender !== 'Nam') continue;
+                                    // Người nhận phải đúng giới tính quy tắc của vai trò (GH/Kho/TN)
+                                    if (!genderFits(roleTag, partner)) continue;
 
                                     // Nếu là Kho, chỉ đổi cùng giới tính
                                     if (roleTag === 'Kho' && staff.gender !== partner.gender) continue;
@@ -549,7 +561,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
      */
     const balanceTimeDistribution = (roleTag: 'GH' | 'Kho', targetGender: 'Nam' | 'Nu' | 'All' = 'All') => {
         const candidates = allInOneStaff.filter(s => {
-            if (roleTag === 'GH' && s.gender !== 'Nam') return false;
+            if (!genderFits(roleTag, s)) return false;
             if (targetGender !== 'All' && s.gender !== targetGender) return false;
             return true;
         });
@@ -692,7 +704,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
 
                         if (pDayShift && !isSpecial(pDayShift) && pDayShift.role !== 'OFF' && !partnerHasOtherWeekendSpecial) {
                             // Check các ràng buộc khác
-                            if (roleTag === 'GH' && partner.gender !== 'Nam') continue;
+                            if (!genderFits(roleTag, partner)) continue;
                             if (roleTag === 'Kho' && staff.gender !== partner.gender) continue;
                             const isSafe = roleTag === 'Kho' ? isSafeForKho(partner, dayToSwap) : isSafeForSpecial(partner, dayToSwap, undefined, roleTag);
                             if (!isSafe) continue;
@@ -764,14 +776,18 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
 
     // --- THỰC THI ---
 
+    // Nhóm cân bằng số ca GH/TN = đúng giới tính trong quy tắc (trước viết cứng GH "Nam", TN "All" → TN "Chỉ Nữ" bị chia cho Nam).
+    const ghGenderRule = roleGenderRule(rules, 'GH');
+    const tnGenderRule = roleGenderRule(rules, 'TN');
+
     // 1. Cân bằng số lượng tuyệt đối trước
-    balanceSpecificRole('GH', 'Nam');
+    balanceSpecificRole('GH', ghGenderRule);
     balanceSpecificRole('Kho', 'Nam');
     balanceSpecificRole('Kho', 'Nu');
     // Chỉ cân bằng TN riêng lẻ nếu TN không được tính vào SBH tổng
     // Nếu TN tính vào SBH, ta sẽ để bước balanceTotalSpecialLoad phân bổ TN để bù trừ cho GH
     if (!includeTn) {
-        balanceSpecificRole('TN', 'All');
+        balanceSpecificRole('TN', tnGenderRule);
     }
 
     // 2. Tinh chỉnh lại để đảm bảo công bằng cuối tuần (QUAN TRỌNG: Chạy sau để ghi đè)
@@ -796,7 +812,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
     // 3. Chạy lại cân bằng số lượng nhẹ một lần nữa để đảm bảo bước 2 không làm lệch tổng số quá nhiều
     // Nhưng lần này ưu tiên giữ nguyên các ngày cuối tuần đã fix
     // (Logic trong balanceSpecificRole sẽ tự tìm các ngày thường để bù lại nếu số lượng bị lệch do bước 2)
-    balanceSpecificRole('GH', 'Nam');
+    balanceSpecificRole('GH', ghGenderRule);
     balanceSpecificRole('Kho', 'Nam');
     balanceSpecificRole('Kho', 'Nu');
 
@@ -807,58 +823,77 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
     // targetDelta: mức độ Nữ cao hơn Nam (dương nếu Nữ cao hơn, âm nếu Nam cao hơn)
     const targetDelta = boostGender === 'Nu' ? boostHours : (boostGender === 'Nam' ? -boostHours : 0);
 
-    const balanceTotalSpecialLoad = () => {
-        // Cân bằng giờ công trung bình giữa Nam và Nữ trước (có tính đến sbhGenderBoost)
-        for (let pass = 0; pass < 25; pass++) {
-            refreshAllStats();
-            const nams = allInOneStaff.filter(s => s.gender === 'Nam');
-            const nus = allInOneStaff.filter(s => s.gender === 'Nu');
-            if (nams.length === 0 || nus.length === 0) break;
+    // Ca vai trò có TÍNH vào giờ SBH không (TN chỉ tính khi bật "Tính TN vào SBH") và số giờ SBH của ô — khớp calculateSpecialHours.
+    // Trước đây các bước dưới đổi cả ô TN khi TN KHÔNG tính vào SBH: tưởng là bớt giờ cho người cao nhưng giờ SBH không đổi → đổi vô ích
+    // (và đẩy TN sang người khác giới).
+    const countsInSbh = (info: ScheduleInfo | null | undefined): info is ScheduleInfo =>
+        !!info && (info.role.includes('(GH)') || info.role.includes('(Kho)') || (includeTn && info.role.includes('(TN)')));
+    const hoursOfCode = (code: string) => code.split('').reduce((sum, c) => sum + (HOURS_CONFIG[c] || 0), 0);
+    const sbhCellHours = (info: ScheduleInfo) => hoursOfCode(info.shift) - hoursOfCode(info.addedWeekendShifts || '');
 
-            const avgNam = nams.reduce((sum, s) => sum + calculateSpecialHours(s, includeTn), 0) / nams.length;
-            const avgNu = nus.reduce((sum, s) => sum + calculateSpecialHours(s, includeTn), 0) / nus.length;
-            
-            const currentDelta = avgNu - avgNam;
-            if (Math.abs(currentDelta - targetDelta) < 1.5) break;
-            
-            // Nếu currentDelta < targetDelta (VD Nữ cần nhiều hơn): chuyển ca SBH từ Nam sang Nữ
-            const needMoreNu = currentDelta < targetDelta;
-            const sourceGroup = needMoreNu ? nams : nus;
-            const targetGroup = needMoreNu ? nus : nams;
-            
-            sourceGroup.sort((a, b) => calculateSpecialHours(b, includeTn) - calculateSpecialHours(a, includeTn));
-            targetGroup.sort((a, b) => calculateSpecialHours(a, includeTn) - calculateSpecialHours(b, includeTn));
-            
-            let swapped = false;
+    /**
+     * Đưa chênh SBH trung bình Nữ − Nam về mục tiêu (Ưu tiên SBH: Nữ/Nam cao hơn X giờ; không ưu tiên = 0).
+     * Mỗi lượt: chuyển 1 ca vai trò (tính vào SBH) từ người giới đang thừa sang người giới đang thiếu, CHỈ khi làm khoảng cách tới
+     * mục tiêu nhỏ đi; chạy tới khi không còn nước đi nào như vậy. Bản cũ dừng khi còn cách mục tiêu 1,5h và chỉ 25 lượt.
+     * Giữ: giới tính quy tắc của vai trò, cơ cấu Kho T2/T5, khoảng cách giữa các ca vai trò, lịch bận.
+     */
+    const balanceGenderGap = () => {
+        const nams = allInOneStaff.filter(s => s.gender === 'Nam');
+        const nus = allInOneStaff.filter(s => s.gender === 'Nu');
+        if (nams.length === 0 || nus.length === 0) return;
+        const sbh = new Map(allInOneStaff.map(s => [s.id, calculateSpecialHours(s, includeTn)]));
+        let sumNam = nams.reduce((t, s) => t + (sbh.get(s.id) || 0), 0);
+        let sumNu = nus.reduce((t, s) => t + (sbh.get(s.id) || 0), 0);
+        const gapOf = (namTotal: number, nuTotal: number) => nuTotal / nus.length - namTotal / nams.length;
+
+        for (let pass = 0; pass < 500; pass++) {
+            const gap = gapOf(sumNam, sumNu);
+            const err = Math.abs(gap - targetDelta);
+            const needMoreNu = gap < targetDelta;
+            // Người thừa nhiều nhất nhả trước, người thiếu nhiều nhất nhận trước → vẫn công bằng trong từng giới.
+            const sourceGroup = [...(needMoreNu ? nams : nus)].sort((a, b) => (sbh.get(b.id) || 0) - (sbh.get(a.id) || 0));
+            const targetGroup = [...(needMoreNu ? nus : nams)].sort((a, b) => (sbh.get(a.id) || 0) - (sbh.get(b.id) || 0));
+
+            let moved = false;
             outerLoop:
             for (const sourceStaff of sourceGroup) {
                 for (const targetStaff of targetGroup) {
                     for (let d = 1; d <= duration; d++) {
                         const sSched = sourceStaff.schedule[d];
                         const tSched = targetStaff.schedule[d];
-                        
-                        if (sSched && (sSched.role.includes('(Kho)') || (includeTn && sSched.role.includes('(TN)')) || (sSched.role.includes('(GH)') && targetStaff.gender === 'Nam')) &&
-                            tSched && !tSched.role.includes('(') && tSched.role !== 'OFF') {
-                            const roleTag = sSched.role.match(/\(([^)]+)\)/)?.[1];
-                            
-                            // Bảo toàn cấu trúc giới tính ca Kho Thứ 2 & Thứ 5 (cấm hoán đổi Nam-Nữ)
-                            const dayOfWeek = dayOfWeekCache[d];
-                            if (roleTag === 'Kho' && (dayOfWeek === 1 || dayOfWeek === 4) && sourceStaff.gender !== targetStaff.gender) continue;
+                        if (!countsInSbh(sSched) || !tSched || tSched.role.includes('(') || tSched.role === 'OFF') continue;
+                        const roleTag = sSched.role.match(/\(([^)]+)\)/)?.[1];
+                        if (!genderFits(roleTag, targetStaff)) continue;
+                        // Bảo toàn cơ cấu giới tính ca Kho Thứ 2 & Thứ 5 (đổi chéo Nam–Nữ là đổi cơ cấu).
+                        const dayOfWeek = dayOfWeekCache[d];
+                        if (roleTag === 'Kho' && (dayOfWeek === 1 || dayOfWeek === 4)) continue;
 
-                            const isSafe = roleTag === 'Kho' ? isSafeForKho(targetStaff, d) : isSafeForSpecial(targetStaff, d, undefined, roleTag);
-                            if (!isSafe) continue;
-                            if (!swapFitsBusy(sourceStaff, targetStaff, d)) continue;
-                            
-                            sourceStaff.schedule[d] = { shift: tSched.shift, role: tSched.shift, isManual: true };
-                            targetStaff.schedule[d] = { shift: sSched.shift, role: `${sSched.shift} (${roleTag})`, isManual: true };
-                            swapped = true;
-                            break outerLoop; 
-                        }
+                        const h = sbhCellHours(sSched);
+                        const newGap = needMoreNu ? gapOf(sumNam - h, sumNu + h) : gapOf(sumNam + h, sumNu - h);
+                        if (Math.abs(newGap - targetDelta) >= err - 1e-9) continue;
+
+                        const isSafe = roleTag === 'Kho' ? isSafeForKho(targetStaff, d) : isSafeForSpecial(targetStaff, d, undefined, roleTag);
+                        if (!isSafe) continue;
+                        if (!swapFitsBusy(sourceStaff, targetStaff, d)) continue;
+
+                        sourceStaff.schedule[d] = { shift: tSched.shift, role: tSched.shift, isManual: true };
+                        targetStaff.schedule[d] = { shift: sSched.shift, role: `${sSched.shift} (${roleTag})`, isManual: true };
+                        sbh.set(sourceStaff.id, (sbh.get(sourceStaff.id) || 0) - h);
+                        sbh.set(targetStaff.id, (sbh.get(targetStaff.id) || 0) + h);
+                        if (needMoreNu) { sumNam -= h; sumNu += h; } else { sumNam += h; sumNu -= h; }
+                        moved = true;
+                        break outerLoop;
                     }
                 }
             }
-            if (!swapped) break;
+            if (!moved) break;
         }
+        refreshAllStats();
+    };
+
+    const balanceTotalSpecialLoad = () => {
+        // Cân bằng giờ công trung bình giữa Nam và Nữ trước (có tính đến sbhGenderBoost)
+        balanceGenderGap();
 
         // Cân bằng chi tiết từng cá nhân (Iterative Individual Balancing)
         const balanceIndividualGroup = (group: StaffMember[]) => {
@@ -877,10 +912,10 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
                     const hSched = high.schedule[d];
                     const lSched = low.schedule[d];
 
-                    if (hSched && isSpecial(hSched) && lSched && !isSpecial(lSched) && lSched.role !== 'OFF') {
+                    if (countsInSbh(hSched) && lSched && !isSpecial(lSched) && lSched.role !== 'OFF') {
                         const roleTag = hSched.role.match(/\(([^)]+)\)/)?.[1];
+                        if (!genderFits(roleTag, low)) continue;
                         if (roleTag === 'GH') {
-                            if (low.gender !== 'Nam') continue;
                             // KHÔNG CHO PHÉP nếu việc đổi GH làm lố chênh lệch GH đã được cân bằng
                             if (high.stats.gh <= low.stats.gh) continue;
                         }
@@ -893,9 +928,8 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
                         if (!isSafe) continue;
                         if (!swapFitsBusy(high, low, d)) continue;
 
-                        const hHours = hSched.shift.split('').reduce((sum, c) => sum + (HOURS_CONFIG[c] || 0), 0);
-                        const lHours = lSched.shift.split('').reduce((sum, c) => sum + (HOURS_CONFIG[c] || 0), 0);
-                        
+                        const hHours = sbhCellHours(hSched);
+
                         // Chỉ đổi nếu chênh lệch mới nhỏ hơn chênh lệch cũ
                         const newH = calculateSpecialHours(high, includeTn) - hHours;
                         const newL = calculateSpecialHours(low, includeTn) + hHours;
@@ -960,11 +994,11 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
                         const schedHigh = sHigh.schedule[d];
                         const schedLow = sLow.schedule[d];
 
-                        // S1 làm Special, S2 làm thường
-                        if (isSpecial(schedHigh) && schedLow && !isSpecial(schedLow) && schedLow.role !== 'OFF') {
-                            const roleTag = schedHigh!.role.match(/\(([^)]+)\)/)?.[1];
+                        // S1 làm ca vai trò (tính vào SBH), S2 làm thường
+                        if (countsInSbh(schedHigh) && schedLow && !isSpecial(schedLow) && schedLow.role !== 'OFF') {
+                            const roleTag = schedHigh.role.match(/\(([^)]+)\)/)?.[1];
+                            if (!genderFits(roleTag, sLow)) continue;
                             if (roleTag === 'GH') {
-                                if (sLow.gender !== 'Nam') continue;
                                 // KHÔNG CHO PHÉP nếu việc đổi GH làm lố chênh lệch GH đã được cân bằng
                                 if (sHigh.stats.gh <= sLow.stats.gh) continue;
                             }
@@ -977,12 +1011,12 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
                             if (!isSafe) continue;
                             if (!swapFitsBusy(sHigh, sLow, d)) continue;
 
-                            const shiftHours = (schedHigh!.shift.match(/[1-6]/g) || ([] as string[])).reduce((sum, c) => sum + (HOURS_CONFIG[c] || 0), 0);
+                            const shiftHours = sbhCellHours(schedHigh);
                             const newDiff = Math.abs((hHigh - shiftHours) - (hLow + shiftHours));
-                            
+
                             if (newDiff < currentDiff) {
                                 sHigh.schedule[d] = { shift: schedLow.shift, role: schedLow.shift, isManual: true };
-                                sLow.schedule[d] = { shift: schedHigh!.shift, role: `${schedHigh!.shift} (${roleTag})`, isManual: true };
+                                sLow.schedule[d] = { shift: schedHigh.shift, role: `${schedHigh.shift} (${roleTag})`, isManual: true };
                                 improved = true;
                                 break;
                             }
@@ -1015,7 +1049,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
 
     // CHỐT HẠ THEO ƯU TIÊN TUYỆT ĐỐI CỦA NGƯỜI DÙNG:
     // 1. LUÔN LUÔN ƯU TIÊN SỐ NGÀY GIAO HÀNG (GH) CỦA NAM PHẢI BẰNG NHAU HẾT MỨC CÓ THỂ
-    const ghChangedAtFinalLock = balanceSpecificRole('GH', 'Nam');
+    const ghChangedAtFinalLock = balanceSpecificRole('GH', ghGenderRule);
     // 2. Số ngày làm kho của nữ với nữ tương đương với nhau
     const khoChangedAtFinalLock = balanceSpecificRole('Kho', 'Nu');
 
@@ -1099,6 +1133,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
         const W_GH_COUNT = 20;
         const W_KHO_COUNT = 15;
         const W_SBH_HOURS = 10;
+        const W_GENDER_GAP = 30; // mỗi giờ lệch khỏi mục tiêu Nữ − Nam (một ca Kho đổi giới ≈ 0,9h) — nặng hơn lệch trong giới
         const W_SPACING = 25;
         const W_WEEKEND = 8;
         const W_TOTAL_HOURS = 5;
@@ -1139,17 +1174,28 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
             const nams = allInOneStaff.filter(s => s.gender === 'Nam');
             const nus = allInOneStaff.filter(s => s.gender === 'Nu');
 
-            const ghCounts = nams.map(s => s.stats.gh);
+            const ghCounts = allInOneStaff.filter(s => genderFits('GH', s)).map(s => s.stats.gh);
             const khoCountsNam = nams.map(s => s.stats.kho);
             const khoCountsNu = nus.map(s => s.stats.kho);
-            const sbhHours = allInOneStaff.map(s => calculateSpecialHours(s, includeTn));
+            const sbhOf = (s: StaffMember) => calculateSpecialHours(s, includeTn);
             const totalHours = allInOneStaff.map(s => calculateTotalHours(s));
             const weekendSpecial = countWeekendSpecialPerStaff();
+            // Có "Ưu tiên SBH" theo giới: đều TRONG từng giới + giữ chênh Nữ − Nam đúng mục tiêu. Bản cũ tối thiểu độ lệch SBH của
+            // CẢ nhóm → kéo Nam và Nữ về bằng nhau, xoá mất phần "Nữ cao hơn X giờ" vừa cân ở bước trước.
+            let sbhTerm: number;
+            if (boostHours > 0 && nams.length > 0 && nus.length > 0) {
+                const namHours = nams.map(sbhOf);
+                const nuHours = nus.map(sbhOf);
+                const gap = nuHours.reduce((a, b) => a + b, 0) / nus.length - namHours.reduce((a, b) => a + b, 0) / nams.length;
+                sbhTerm = W_SBH_HOURS * (stdDev(namHours) + stdDev(nuHours)) + W_GENDER_GAP * Math.abs(gap - targetDelta);
+            } else {
+                sbhTerm = W_SBH_HOURS * stdDev(allInOneStaff.map(sbhOf));
+            }
 
             return (
                 W_GH_COUNT * stdDev(ghCounts) +
                 W_KHO_COUNT * (stdDev(khoCountsNam) + stdDev(khoCountsNu)) +
-                W_SBH_HOURS * stdDev(sbhHours) +
+                sbhTerm +
                 W_SPACING * countSpacingViolations() +
                 W_WEEKEND * stdDev(weekendSpecial) +
                 W_TOTAL_HOURS * stdDev(totalHours)
@@ -1187,7 +1233,7 @@ export const autoRefineSchedule = (staffList: StaffMember[], config: ScheduleCon
                         const roleTag = specialSched.role.match(/\(([^)]+)\)/)?.[1];
                         if (!roleTag) continue;
 
-                        if (roleTag === 'GH' && normalStaff.gender !== 'Nam') continue;
+                        if (!genderFits(roleTag, normalStaff)) continue;
                         if (roleTag === 'Kho' && specialStaff.gender !== normalStaff.gender) continue;
 
                         const isSafe = roleTag === 'Kho'

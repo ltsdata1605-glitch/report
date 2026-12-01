@@ -25,6 +25,7 @@ import GoogleSheetExportModal from './components/GoogleSheetExportModal';
 import ConflictListModal from './components/ConflictListModal';
 import BusyReportModal from './components/BusyReportModal';
 import AiSuggestPatternModal from './components/AiSuggestPatternModal';
+import SbhGenderBanner from './components/SbhGenderBanner';
 import { PhanCaToolbar } from './components/PhanCaToolbar';
 import { ConfirmDialog } from '../../components/shared/ui/ConfirmDialog';
 import { Button } from '../../components/shared/ui/Button';
@@ -54,6 +55,7 @@ import { abbreviateVietnameseName } from './utils/stringUtils';
 import { DEFAULT_DEPARTMENT_PATTERNS, rotateArray, ZERO_REQUIREMENTS } from './constants';
 import { resolveDepartmentRequirement, summarizeCoverage, patternSupplyPerSlot, TIME_SLOTS } from './utils/requirements';
 import { findKhoCompositionIssues } from './utils/khoComposition';
+import { estimateSbhGenderBounds, isSbhBalancedStaff, SBH_GAP_TOLERANCE, summarizeSbhByGender, targetSbhGap } from './utils/sbhGender';
 import { suggestRotationPattern, roleCodeMinimums } from './utils/patternOptimizer';
 import { normalizePatternCode } from './utils/patternValidation';
 const App: React.FC = () => {
@@ -206,7 +208,7 @@ const App: React.FC = () => {
         // Yêu cầu riêng TỪNG bộ phận (bộ phận Quản lý/Tiếp đón không bị bù theo Yêu cầu bán hàng như bản 30/11).
         const requirementForDepartment = (dept: string) => resolveDepartmentRequirement(dept, requirementsOverride || requirementsByDept, dailyRequirements);
         const { staffList: newStaffListForDept, targets: newTargets } = createFullSchedule({ config, nams: namsToSchedule, nus: nusToSchedule, rules: effectiveRules, departmentPatterns: effectivePatterns, requirementForDepartment, busySchedule: effectiveBusySchedule, previousMonthStats });
-        const refinedStaffListForDept = autoRefineSchedule(newStaffListForDept, config, newTargets, effectiveBusySchedule);
+        const refinedStaffListForDept = autoRefineSchedule(newStaffListForDept, config, newTargets, effectiveBusySchedule, effectiveRules);
         let finalStaffList;
         if (targetDepartment && staffList.length > 0) {
             const otherDeptsStaff = staffList.filter(s => s.department !== targetDepartment);
@@ -484,6 +486,17 @@ const App: React.FC = () => {
     return best.evaluation ? best.evaluation.personSlotsOver / duration : null;
   }, [staffCountByDept, departmentFilter, departmentPatterns, viewRequirement, rules, duration]);
   const khoIssues = useMemo(() => findKhoCompositionIssues(staffList, scheduleConfig, rules), [staffList, scheduleConfig, rules]);
+  // "Ưu tiên SBH: Nữ/Nam cao hơn X giờ" có đạt không (đo trên lịch HIỆN TẠI của bộ phận đang xem) + cận lý thuyết để nói vì sao
+  // không thể đạt (vd GH 2 ca/ngày chỉ Nam). Trước 2026-12-01 không có gì báo — chủ dự án chọn "Nữ cao hơn" mà Nam vẫn cao hơn.
+  const sbhGenderStatus = useMemo(() => {
+    const target = targetSbhGap(sbhGenderBoost);
+    if (target === null) return null;
+    const deptStaff = staffList.filter(s => s.department === departmentFilter && isSbhBalancedStaff(s) && s.schedule.some(info => !!info?.shift));
+    const summary = summarizeSbhByGender(deptStaff, includeTnInSbh);
+    if (!summary) return null;
+    const bounds = estimateSbhGenderBounds({ rules, nam: summary.nam, nu: summary.nu, includeTn: includeTnInSbh, ...scheduleConfig });
+    return { target, summary, bounds, reached: Math.abs(summary.gap - target) <= SBH_GAP_TOLERANCE };
+  }, [sbhGenderBoost, staffList, departmentFilter, includeTnInSbh, rules, scheduleConfig]);
   const handleEditRule = useCallback((k: 'kho' | 'tn' | 'gh') => {
     setEditingRuleKey(k);
     setEditRulesModalOpen(true);
@@ -698,6 +711,7 @@ const App: React.FC = () => {
                    onAutoAddWeekendShift1Change={handleAutoAddWeekendShift1Change}
                    sbhGenderBoost={sbhGenderBoost}
                    onSbhGenderBoostChange={handleSbhGenderBoostChange}
+                   sbhGenderGap={sbhGenderStatus ? { gap: sbhGenderStatus.summary.gap, reached: sbhGenderStatus.reached } : null}
                  />
               </div>
             )}
@@ -751,6 +765,10 @@ const App: React.FC = () => {
                    }).join(' · ')}{khoIssues.length > 4 ? ' …' : ''}. Thường do không đủ người đúng giới tính rảnh hôm đó (nghỉ/bận) — đã xếp người khác để ca Kho không trống; có thể sửa tay hoặc đổi cơ cấu trong Quy tắc Kho.
                  </Banner>
                )}
+               <SbhGenderBanner
+                 status={sbhGenderStatus} boost={sbhGenderBoost} includeTn={includeTnInSbh} rules={rules}
+                 onEditRule={handleEditRule} onRegenerate={handleGenerateClick}
+               />
             </div>
 
             <div>
