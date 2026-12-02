@@ -29,6 +29,28 @@ interface AiSuggestPatternModalProps {
 }
 
 const DEFAULT_COMMON_SHIFTS = '123, 456, 2345, 12, 56, 23, 45';
+
+/**
+ * Lỗi gọi AI → câu tiếng Việt nói rõ phải làm gì. Đo 2026-12-01 (log hàm generateWithGemini): MỌI lượt gọi bị Google trả 402
+ * "Your prepayment credits are depleted" — tài khoản trả trước Gemini của dự án hết tiền; app hiện nguyên chuỗi JSON tiếng Anh và
+ * XOÁ luôn phương án đã tính → người dùng thấy "Gợi ý AI không hoạt động".
+ */
+export const moTaLoiGoiAi = (e: unknown): string => {
+    const raw = getErrorMessage(e) || '';
+    const code = (e as { code?: string } | null)?.code ?? '';
+    if (/402|prepayment|credits? (are )?depleted|billing/i.test(raw)) {
+        return 'AI (Gemini) đang tạm dừng: tài khoản trả trước Gemini của dự án đã HẾT TIỀN (Google báo lỗi 402). Chủ tài khoản nạp thêm tại Google AI Studio (ai.studio → Billing) để dùng lại. Phương án tính toán bên dưới không cần AI — vẫn Áp Dụng được.';
+    }
+    if (/429|RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(raw) || code.endsWith('resource-exhausted')) {
+        return 'AI (Gemini) đang quá hạn mức gọi — thử lại sau ít phút. Phương án tính toán bên dưới không cần AI — vẫn Áp Dụng được.';
+    }
+    if (code.endsWith('unauthenticated')) return 'Cần đăng nhập để dùng AI. Phương án tính toán bên dưới vẫn Áp Dụng được.';
+    if (code.endsWith('permission-denied')) return 'Tài khoản chưa được duyệt nên chưa dùng được AI. Phương án tính toán bên dưới vẫn Áp Dụng được.';
+    if (/deadline|timeout|quá \d+s/i.test(raw) || code.endsWith('deadline-exceeded')) {
+        return 'AI phản hồi quá lâu — thử lại sau. Phương án tính toán bên dưới vẫn Áp Dụng được.';
+    }
+    return `Không hỏi được AI: ${raw || 'lỗi không rõ'}. Phương án tính toán bên dưới vẫn Áp Dụng được.`;
+};
 const SLOT_KEYS = ['1', '2', '3', '4', '5', '6'];
 
 type SpecialShiftRole = 'kho' | 'tn' | 'gh';
@@ -239,11 +261,9 @@ const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, 
     };
 
     const handleGenerate = useCallback(async () => {
+        // KHÔNG xoá phương án đang hiện: AI hỏng (hết tiền, mạng, quá lâu) thì người dùng vẫn còn mẫu để Áp Dụng.
         setIsLoading(true);
         setError(null);
-        setSuggestion(null);
-        setFeasibilityWarnings([]);
-        setSource(null);
 
         const totalStaff = numNam + numNu;
         if (totalStaff <= 0) {
@@ -275,16 +295,24 @@ MỤC TIÊU theo thứ tự ưu tiên:
 
 Trả về JSON đúng định dạng: {"ca_xoay": ["mã ca", ...]} với đúng ${totalStaff} phần tử.`;
 
+        // AI hỏng / trả mẫu sai → hiện phương án tính toán (không cần AI) để vẫn dùng được.
+        const showReference = () => {
+            if (reference.pattern.length === 0) return;
+            setSuggestion(reference.pattern);
+            setSource('quick');
+            setFeasibilityWarnings([...reference.warnings, ...checkFeasibility(reference.pattern)]);
+        };
         try {
             const caXoay = await suggestShiftPattern(functions, prompt);
             const validPattern = validateSuggestion(caXoay);
-            if (validPattern.length === 0) return;
+            if (validPattern.length === 0) { showReference(); return; }
             setSuggestion(validPattern);
             setSource('ai');
             setFeasibilityWarnings(checkFeasibility(validPattern));
         } catch (e: unknown) {
             console.error(e);
-            setError(`Đã có lỗi xảy ra: ${getErrorMessage(e) || 'Không thể tạo gợi ý.'}`);
+            setError(moTaLoiGoiAi(e));
+            showReference();
         } finally {
             setIsLoading(false);
         }

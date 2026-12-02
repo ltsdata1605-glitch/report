@@ -25,7 +25,7 @@ import GoogleSheetExportModal from './components/GoogleSheetExportModal';
 import ConflictListModal from './components/ConflictListModal';
 import BusyReportModal from './components/BusyReportModal';
 import AiSuggestPatternModal from './components/AiSuggestPatternModal';
-import SbhGenderBanner from './components/SbhGenderBanner';
+import SbhGenderBanner, { describeSbhBoost } from './components/SbhGenderBanner';
 import { PhanCaToolbar } from './components/PhanCaToolbar';
 import { ConfirmDialog } from '../../components/shared/ui/ConfirmDialog';
 import { Button } from '../../components/shared/ui/Button';
@@ -287,7 +287,7 @@ const App: React.FC = () => {
   }, [generateNewSchedule, logHistory, setAutoAddWeekendShift1]);
   const handleSbhGenderBoostChange = useCallback((boost: SbhGenderBoost) => {
     setSbhGenderBoost(boost);
-    logHistory(boost.gender ? `Ưu tiên SBH ${boost.gender === 'Nu' ? 'Nữ' : 'Nam'} (+${boost.hours}h)` : "Bỏ ưu tiên SBH giới tính");
+    logHistory(`Ưu tiên SBH: ${describeSbhBoost(boost)}`);
     generateNewSchedule({ sbhGenderBoostOverride: boost });
   }, [generateNewSchedule, logHistory, setSbhGenderBoost]);
   // --- XUẤT ẢNH ---
@@ -489,13 +489,13 @@ const App: React.FC = () => {
   // "Ưu tiên SBH: Nữ/Nam cao hơn X giờ" có đạt không (đo trên lịch HIỆN TẠI của bộ phận đang xem) + cận lý thuyết để nói vì sao
   // không thể đạt (vd GH 2 ca/ngày chỉ Nam). Trước 2026-12-01 không có gì báo — chủ dự án chọn "Nữ cao hơn" mà Nam vẫn cao hơn.
   const sbhGenderStatus = useMemo(() => {
-    const target = targetSbhGap(sbhGenderBoost);
-    if (target === null) return null;
     const deptStaff = staffList.filter(s => s.department === departmentFilter && isSbhBalancedStaff(s) && s.schedule.some(info => !!info?.shift));
     const summary = summarizeSbhByGender(deptStaff, includeTnInSbh);
     if (!summary) return null;
-    const bounds = estimateSbhGenderBounds({ rules, nam: summary.nam, nu: summary.nu, includeTn: includeTnInSbh, ...scheduleConfig });
-    return { target, summary, bounds, reached: Math.abs(summary.gap - target) <= SBH_GAP_TOLERANCE };
+    // null = "Đều từng người" (không đặt mục tiêu giữa hai giới); 0 = Nam = Nữ; ±X = Nữ/Nam cao hơn X giờ.
+    const target = targetSbhGap(sbhGenderBoost);
+    const bounds = target === null ? null : estimateSbhGenderBounds({ rules, nam: summary.nam, nu: summary.nu, includeTn: includeTnInSbh, ...scheduleConfig });
+    return { target, summary, bounds, reached: target === null ? null : Math.abs(summary.gap - target) <= SBH_GAP_TOLERANCE };
   }, [sbhGenderBoost, staffList, departmentFilter, includeTnInSbh, rules, scheduleConfig]);
   const handleEditRule = useCallback((k: 'kho' | 'tn' | 'gh') => {
     setEditingRuleKey(k);
@@ -767,7 +767,7 @@ const App: React.FC = () => {
                )}
                <SbhGenderBanner
                  status={sbhGenderStatus} boost={sbhGenderBoost} includeTn={includeTnInSbh} rules={rules}
-                 onEditRule={handleEditRule} onRegenerate={handleGenerateClick}
+                 onEditRule={handleEditRule} onRegenerate={handleGenerateClick} onBoostChange={handleSbhGenderBoostChange}
                />
             </div>
 

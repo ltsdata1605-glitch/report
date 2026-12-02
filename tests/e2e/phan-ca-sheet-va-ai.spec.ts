@@ -100,3 +100,29 @@ test('gợi ý ca xoay bằng AI: gửi yêu cầu cho đúng bộ phận, hiệ
     await expect(mau.locator('input[value="2345"]')).toHaveCount(1);
     expect(loi).toEqual([]);
 });
+
+test('gợi ý AI: Gemini hết tiền trả trước (402) → báo rõ cách xử lý, VẪN giữ phương án tính toán để Áp Dụng', async ({ page }) => {
+    const loi: string[] = [];
+    // Đúng lỗi thật đọc được trong log hàm generateWithGemini ngày 01/12/2026 (Google AI Studio: hết tiền trả trước).
+    await page.route(/generateWithGemini/, r => r.fulfill({
+        status: 500,
+        json: { error: { status: 'INTERNAL', message: 'Lỗi xử lý AI: {"error":{"code":402,"message":"Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and billing.","status":"RESOURCE_EXHAUSTED"}}' } },
+    }));
+    await vaoPhanCaCoNhanVien(page, loi);
+    await page.getByRole('button', { name: 'Ca Xoay' }).click();
+    const mau = page.getByRole('dialog', { name: /Quản Lý Mẫu Ca Xoay/i });
+    await mau.getByRole('button', { name: 'Gợi ý AI' }).click();
+    const ai = page.getByRole('dialog', { name: /Gợi Ý Ca Xoay cho/i });
+    await expect(ai.getByTestId('du-kien-ca-xoay')).toBeVisible();
+    await ai.getByRole('button', { name: 'Hỏi AI' }).click();
+    await expect(ai).toContainText('HẾT TIỀN', { timeout: 15_000 });
+    await expect(ai).toContainText('ai.studio');
+    await expect(ai).not.toContainText('prepayment'); // không còn chuỗi JSON tiếng Anh
+    // Bản cũ xoá phương án tính toán ngay khi bấm "Hỏi AI" → AI lỗi là trắng tay. Nay vẫn còn bảng Dự kiến + Áp Dụng dùng được.
+    await expect(ai.getByTestId('du-kien-ca-xoay')).toBeVisible();
+    await expect(ai.getByRole('heading', { name: 'Kết quả gợi ý' })).toBeVisible();
+    await expect(ai.getByRole('button', { name: 'Áp Dụng' })).toBeEnabled();
+    await ai.getByRole('button', { name: 'Áp Dụng' }).click();
+    await expect(ai).toBeHidden();
+    expect(loi).toEqual([]);
+});

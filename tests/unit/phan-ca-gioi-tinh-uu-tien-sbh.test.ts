@@ -107,7 +107,9 @@ describe('Phân Ca — "Ưu tiên SBH Nữ cao hơn" đạt khi có thể, báo 
   it('mục tiêu và câu mô tả', () => {
     expect(targetSbhGap({ gender: 'Nu', hours: 5 })).toBe(5);
     expect(targetSbhGap({ gender: 'Nam', hours: 3 })).toBe(-3);
-    expect(targetSbhGap({ gender: null, hours: 5 })).toBeNull();
+    // Không ưu tiên giới nào = Nam bằng Nữ (chủ dự án chốt 2026-12-01); "Đều từng người" = không đặt mục tiêu giữa hai giới.
+    expect(targetSbhGap({ gender: null, hours: 5 })).toBe(0);
+    expect(targetSbhGap({ gender: null, hours: 5, individual: true })).toBeNull();
     expect(describeSbhGap(-16.27)).toBe('Nam cao hơn Nữ 16,3h');
     expect(describeSbhGap(5.2)).toBe('Nữ cao hơn Nam 5,2h');
   });

@@ -66,8 +66,16 @@ export interface ShiftDefinitions {
 }
 
 export interface SbhGenderBoost {
+  /** Giới được ưu tiên SBH cao hơn `hours` giờ; null = không ưu tiên giới nào (mặc định: Nam = Nữ). */
   gender: 'Nu' | 'Nam' | null;
   hours: number;
+  /**
+   * Chỉ khi `gender` = null: true = "Đều từng người" — mỗi người gần mức SBH chung nhất (chênh trong cùng giới nhỏ), chấp nhận trung
+   * bình Nam/Nữ lệch nhau; false/thiếu = "Nam = Nữ" — trung bình hai giới bằng nhau, chấp nhận chênh trong giới lớn hơn. Hai mục tiêu
+   * không đạt cùng lúc được khi giờ SBH là nguyên ca (Kho 6,5–7h, Giao hàng 9h…) — đo 2026-12-01, xem utils/roleBalancer.ts.
+   * Trường mới (2026-12-01): bản app cũ bỏ qua → hiểu như "Nam = Nữ".
+   */
+  individual?: boolean;
 }
 
 export interface ScheduleConfig {

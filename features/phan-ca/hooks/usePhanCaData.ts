@@ -18,7 +18,7 @@ import {
   PhanCaUiState,
   SbhGenderBoost
 } from '../types';
-import { calculateSpecialHours } from '../utils/scheduleUtils';
+import { isSbhBalancedStaff, withinGenderSbhSpread } from '../utils/sbhGender';
 import { loadPhanCaScope } from './loadPhanCaScope';
 import { DEFAULT_SHIFT_DEFINITIONS, getDefaultMonthYear, DEFAULT_RULES, ZERO_REQUIREMENTS } from '../constants';
 
@@ -261,29 +261,10 @@ export function usePhanCaData() {
           const totalKhoShifts = Object.keys(rules.kho).reduce((acc, key) => acc + rules.kho[key], 0) * duration;
           const totalTnShifts = Object.keys(rules.tn).reduce((acc, key) => acc + rules.tn[key], 0) * duration;
           const totalNamInTargets = nams.filter(s => departmentPatterns[s.department]?.length > 0).length;
-          let sbhDiff = 0;
-          if (staffList.length > 0) {
-              const allInOneStaff = staffList.filter((s) =>
-                  !s.department.toLowerCase().includes('quản lý') &&
-                  !s.department.toLowerCase().includes('trưởng ca') &&
-                  !s.department.toLowerCase().includes('tiếp đón') &&
-                  !s.department.toLowerCase().includes('kế toán')
-              );
-              if (allInOneStaff.length > 1) {
-                  if (sbhGenderBoost?.gender && sbhGenderBoost.hours > 0) {
-                      const namsInGroup = allInOneStaff.filter(s => s.gender === 'Nam');
-                      const nusInGroup = allInOneStaff.filter(s => s.gender === 'Nu');
-                      const namHours = namsInGroup.map(s => calculateSpecialHours(s, includeTnInSbh));
-                      const nuHours = nusInGroup.map(s => calculateSpecialHours(s, includeTnInSbh));
-                      const namDiff = namHours.length > 1 ? Math.max(...namHours) - Math.min(...namHours) : 0;
-                      const nuDiff = nuHours.length > 1 ? Math.max(...nuHours) - Math.min(...nuHours) : 0;
-                      sbhDiff = Math.max(namDiff, nuDiff);
-                  } else {
-                      const hours = allInOneStaff.map(s => calculateSpecialHours(s, includeTnInSbh));
-                      sbhDiff = Math.max(...hours) - Math.min(...hours);
-                  }
-              }
-          }
+          // "Chênh SBH" = cao nhất − thấp nhất TRONG CÙNG GIỚI (2026-12-01, chủ dự án định nghĩa; chênh giữa 2 giới hiện ở ô Ưu tiên SBH).
+          // Trước đây khi không ưu tiên giới thì lấy chênh của CẢ nhóm — trộn chênh Nam/Nữ vào nên luôn đỏ dù trong từng giới đã đều.
+          const sbhStaff = staffList.filter(isSbhBalancedStaff);
+          const sbhDiff = sbhStaff.length > 1 ? withinGenderSbhSpread(sbhStaff, includeTnInSbh) : 0;
           const newTargets: ScheduleTargets = {
               kho: totalStaffForTargets > 0 ? Math.ceil(totalKhoShifts / totalStaffForTargets) : 1,
               tn: totalStaffForTargets > 0 ? Math.ceil(totalTnShifts / totalStaffForTargets) : 1,

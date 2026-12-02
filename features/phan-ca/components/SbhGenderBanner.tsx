@@ -4,10 +4,11 @@ import type { SchedulingRules, SbhGenderBoost } from '../types';
 import { SBH_GAP_TOLERANCE, type SbhGenderBounds, type SbhGenderSummary } from '../utils/sbhGender';
 
 export interface SbhGenderStatus {
-  target: number;
+  /** Chênh Nữ − Nam mục tiêu; null = "Đều từng người" (không đặt mục tiêu giữa hai giới). */
+  target: number | null;
   summary: SbhGenderSummary;
   bounds: SbhGenderBounds | null;
-  reached: boolean;
+  reached: boolean | null;
 }
 
 interface Props {
@@ -17,23 +18,51 @@ interface Props {
   rules: SchedulingRules;
   onEditRule: (ruleKey: 'kho' | 'tn' | 'gh') => void;
   onRegenerate: () => void;
+  onBoostChange: (boost: SbhGenderBoost) => void;
 }
+
+/** Mục tiêu chênh SBH trong cùng giới (giống ô "Chênh SBH ≤ 3h"). */
+const SPREAD_TARGET = 3;
 
 const fmt = (v: number) => (Math.round(v * 10) / 10).toLocaleString('vi-VN');
 /** Chênh Nữ − Nam đọc thành câu: +5,2 → "Nữ cao hơn Nam 5,2h"; −16,3 → "Nam cao hơn Nữ 16,3h". */
 export const describeSbhGap = (gap: number) =>
   Math.abs(gap) < 0.05 ? 'Nam và Nữ bằng nhau' : gap > 0 ? `Nữ cao hơn Nam ${fmt(gap)}h` : `Nam cao hơn Nữ ${fmt(-gap)}h`;
+/** Tên ưu tiên đang chọn, như trên ô chọn. */
+export const describeSbhBoost = (boost: SbhGenderBoost) =>
+  boost.gender ? `${boost.gender === 'Nu' ? 'Nữ' : 'Nam'} cao hơn ${fmt(boost.hours)}h` : boost.individual ? 'Đều từng người' : 'Nam = Nữ';
 
 /**
- * Dải báo "Ưu tiên SBH theo giới" CHƯA đạt (2026-12-01) — dưới bảng thống kê, cạnh dải đối chiếu Yêu cầu.
- * Không thể đạt (cận lý thuyết không tới mục tiêu) → nói phần nào chỉ một giới làm được, kèm cách gỡ cụ thể; có thể đạt mà lịch
- * chưa cân (vd vừa bật "Tính TN vào SBH" — ô này không tự xếp lại lịch) → mời tạo lại lịch.
+ * Dải báo "Ưu tiên SBH" (2026-12-01) — dưới bảng thống kê, cạnh dải đối chiếu Yêu cầu.
+ *  • Chưa đạt mục tiêu giữa hai giới mà KHÔNG THỂ đạt (cận lý thuyết) → nói phần nào chỉ một giới làm được + cách gỡ cụ thể.
+ *  • Chưa đạt mà có thể đạt (vd vừa bật "Tính TN vào SBH" — ô này không tự xếp lại lịch, hoặc đã sửa tay) → mời tạo lại lịch.
+ *  • Đạt mục tiêu giữa hai giới nhưng TRONG cùng giới còn chênh > 3h → giải thích (giờ SBH là nguyên ca) + nút "Đều từng người".
  */
-const SbhGenderBanner: React.FC<Props> = ({ status, boost, includeTn, rules, onEditRule, onRegenerate }) => {
-  if (!status || status.reached) return null;
+const SbhGenderBanner: React.FC<Props> = ({ status, boost, includeTn, rules, onEditRule, onRegenerate, onBoostChange }) => {
+  if (!status || status.target === null) return null;
   const { target, summary, bounds } = status;
-  const wantNu = target > 0;
-  const boostLabel = `${boost.gender === 'Nu' ? 'Nữ' : 'Nam'} cao hơn ${fmt(boost.hours)}h`;
+  const boostLabel = describeSbhBoost(boost);
+
+  if (status.reached) {
+    const spread = Math.max(summary.rangeNam, summary.rangeNu);
+    if (spread <= SPREAD_TARGET + 0.05) return null;
+    const worse = summary.rangeNam >= summary.rangeNu ? 'Nam' : 'Nữ';
+    return (
+      <Banner
+        tone="info"
+        title={`Đã đạt “${boostLabel}” — trong cùng giới còn chênh tới ${fmt(spread)}h (mục tiêu ≤ ${SPREAD_TARGET}h)`}
+        className="mt-3"
+        maxLines={3}
+        action={{ label: 'Chọn “Đều từng người”', onClick: () => onBoostChange({ gender: null, hours: boost.hours || 5, individual: true }) }}
+        data-testid="phanca-sbh-chenh-trong-gioi"
+      >
+        {`Giờ SBH tính theo nguyên ca (Kho 6,5–7h, Giao hàng 9h trở lên${includeTn ? ', Thu ngân 6,5h' : ''}) và số ngày mỗi vai trò đã chia đều (lệch tối đa 1 ngày), nên để trung bình hai giới đúng mục tiêu thì vài người phải nhận thêm 1 ca — chênh lớn nhất ở ${worse} (Nam ${fmt(summary.avgNam)}h, Nữ ${fmt(summary.avgNu)}h trung bình). Muốn mọi người trong giới gần nhau (≤ ${SPREAD_TARGET}h): chọn “Đều từng người” — trung bình Nam/Nữ khi đó sẽ lệch vài giờ.`}
+      </Banner>
+    );
+  }
+
+  // Cần thêm SBH cho Nữ (chênh thực tế thấp hơn mục tiêu) hay cho Nam.
+  const wantNu = summary.gap < target;
   const best = bounds ? (wantNu ? bounds.maxGap : bounds.minGap) : null;
   const infeasible = best !== null && (wantNu ? best < target - SBH_GAP_TOLERANCE : best > target + SBH_GAP_TOLERANCE);
   const title = `Ưu tiên SBH “${boostLabel}” chưa đạt: hiện ${describeSbhGap(summary.gap)}`;
@@ -46,7 +75,7 @@ const SbhGenderBanner: React.FC<Props> = ({ status, boost, includeTn, rules, onE
     );
   }
 
-  // Phần CHỈ giới "bị thừa" làm được (Nữ cao hơn → các phần chỉ Nam; Nam cao hơn → các phần chỉ Nữ).
+  // Phần CHỈ giới "bị thừa" làm được (cần thêm cho Nữ → các phần chỉ Nam; cần thêm cho Nam → các phần chỉ Nữ).
   const heavyGender = wantNu ? 'Nam' : 'Nu';
   const heavyParts = bounds.fixedParts.filter(part => part.gender === heavyGender && part.perPerson >= 0.5);
   const lightLabel = wantNu ? 'Nữ' : 'Nam';
@@ -65,7 +94,7 @@ const SbhGenderBanner: React.FC<Props> = ({ status, boost, includeTn, rules, onE
   } else if (includeTn && rules.tnGender === 'Nu') {
     fixes.push('tắt “Tính TN vào SBH” (Thu ngân đang chỉ Nữ)');
   }
-  fixes.push('giảm số giờ ưu tiên');
+  fixes.push(boost.gender ? 'giảm số giờ ưu tiên' : 'chọn “Đều từng người” nếu chấp nhận trung bình hai giới lệch nhau');
 
   const ghIsMain = wantNu && rules.ghGender === 'Nam' && ghPerDay > 1;
   const action = ghIsMain

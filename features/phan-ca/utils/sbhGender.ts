@@ -1,4 +1,4 @@
-import type { SchedulingRules, StaffMember } from '../types';
+import type { SbhGenderBoost, SchedulingRules, StaffMember } from '../types';
 import { HOURS_CONFIG } from '../constants';
 import { calculateSpecialHours } from './scheduleUtils';
 import { roleGenderRule, type SpecialRoleTag } from './rules';
@@ -27,6 +27,9 @@ export interface SbhGenderSummary {
   avgNu: number;
   /** Nữ − Nam (giờ SBH trung bình). Dương = Nữ cao hơn. */
   gap: number;
+  /** Chênh giữa người cao nhất và thấp nhất TRONG từng giới. */
+  rangeNam: number;
+  rangeNu: number;
 }
 
 export const summarizeSbhByGender = (staff: StaffMember[], includeTn: boolean): SbhGenderSummary | null => {
@@ -36,7 +39,25 @@ export const summarizeSbhByGender = (staff: StaffMember[], includeTn: boolean): 
   const avg = (group: StaffMember[]) => group.reduce((sum, s) => sum + calculateSpecialHours(s, includeTn), 0) / group.length;
   const avgNam = avg(nams);
   const avgNu = avg(nus);
-  return { nam: nams.length, nu: nus.length, avgNam, avgNu, gap: avgNu - avgNam };
+  const range = (group: StaffMember[]) => {
+    const hours = group.map(s => calculateSpecialHours(s, includeTn));
+    return Math.max(...hours) - Math.min(...hours);
+  };
+  return { nam: nams.length, nu: nus.length, avgNam, avgNu, gap: avgNu - avgNam, rangeNam: range(nams), rangeNu: range(nus) };
+};
+
+/**
+ * "Chênh SBH" trên thanh Mục tiêu: người cao nhất − thấp nhất TRONG CÙNG GIỚI (lấy giới chênh nhiều hơn) — đúng định nghĩa chủ dự án
+ * ("chênh SBH giữa người cao nhất và thấp nhất trong cùng giới", mục tiêu ≤ 3h); chênh giữa hai giới hiện riêng ở ô Ưu tiên SBH.
+ * Chỉ có một giới → chênh của cả nhóm.
+ */
+export const withinGenderSbhSpread = (staff: StaffMember[], includeTn: boolean): number => {
+  const spread = (group: StaffMember[]) => {
+    if (group.length < 2) return 0;
+    const hours = group.map(s => calculateSpecialHours(s, includeTn));
+    return Math.max(...hours) - Math.min(...hours);
+  };
+  return Math.max(spread(staff.filter(s => s.gender === 'Nam')), spread(staff.filter(s => s.gender === 'Nu')));
 };
 
 const codeHours = (code: string) => code.split('').reduce((sum, ch) => sum + (HOURS_CONFIG[ch] || 0), 0);
@@ -147,10 +168,13 @@ export const estimateSbhGenderBounds = (input: BoundsInput): SbhGenderBounds | n
   };
 };
 
-/** Chênh mục tiêu Nữ − Nam của "Ưu tiên SBH" (Nữ +X → +X, Nam +X → −X, không ưu tiên → null). */
-export const targetSbhGap = (boost: { gender: 'Nu' | 'Nam' | null; hours: number } | undefined): number | null => {
-  if (!boost?.gender || !(boost.hours > 0)) return null;
-  return boost.gender === 'Nu' ? boost.hours : -boost.hours;
+/**
+ * Chênh mục tiêu Nữ − Nam của "Ưu tiên SBH": Nữ +X → +X, Nam +X → −X, không ưu tiên giới nào → 0 (Nam = Nữ — chủ dự án chốt
+ * 2026-12-01), "Đều từng người" → null (không đặt mục tiêu giữa hai giới).
+ */
+export const targetSbhGap = (boost: SbhGenderBoost | undefined): number | null => {
+  if (boost?.gender && boost.hours > 0) return boost.gender === 'Nu' ? boost.hours : -boost.hours;
+  return boost?.individual ? null : 0;
 };
 
 /** Sai số chấp nhận khi báo "đạt": một ca Kho đổi giới làm chênh trung bình đổi ≈ 0,9h (31 NV). */

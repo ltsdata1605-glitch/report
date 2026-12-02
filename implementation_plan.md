@@ -9747,3 +9747,41 @@ Không ưu tiên giới tính: kết quả giống code cũ (vd 16/15: −4,3h c
 hành vi có sẵn, ngoài phạm vi. Unit 14 test mới; E2E harness `tests/e2e/phan-ca-uu-tien-sbh.spec.ts` (Chromium + WebKit) + kiểm
 cỡ iPhone 390px (ô "Đạt/Chưa đạt" tách riêng để không ép mất chữ ô chọn). Dữ liệu chủ dự án đã bị trộn mã từ 30/11 (vd GH thêm
 "2345") KHÔNG tự sửa được — dải cảnh báo chỉ ra "Giao hàng 234 + 2345 (2 ca/ngày)" và nút mở quy tắc Giao hàng để xoá.
+
+## Đợt 5 — Cân bằng SBH Nam = Nữ, số ngày GH/Kho/TN đều trong từng giới, Gợi ý AI (2026-12-01/02)
+
+Yêu cầu chủ dự án: (1) không chọn ưu tiên thì giờ SBH Nam = Nữ; (2) số ngày Kho / Giao hàng / Thu ngân đều — Nam với Nam, Nữ với
+Nữ; (3) theo đúng Quy tắc GH/Kho/TN người dùng sửa; (4) chênh SBH trong cùng giới ≤ 3h (đợt 4 còn ~7h); (5) "Gợi ý AI chưa hoạt động".
+
+### Nguyên nhân (đã đo)
+- **Gợi ý AI**: log hàm `generateWithGemini` (firebase functions:log, chỉ đọc) — MỌI lượt gọi Gemini bị Google trả **402 "Your
+  prepayment credits are depleted"** (tài khoản trả trước AI Studio của dự án hết tiền), kể cả lượt 17:31 ngày 01/12. Không sửa được
+  bằng code: chủ tài khoản phải nạp tiền ở AI Studio → Billing. Cùng khoá dùng cho đọc phiếu lương (mục Thuế) → cũng hỏng. Phần app:
+  hộp Gợi ý XOÁ luôn phương án tính toán khi bấm "Hỏi AI" và hiện nguyên chuỗi JSON tiếng Anh → người dùng thấy "không hoạt động".
+  Bộ tối ưu (không cần AI) chạy đúng với dữ liệu thật: 4–19 ms, ra 8/15/12/15/20/8.
+- **Cân bằng**: chuỗi bước tham lam cũ triệt tiêu nhau (đo: bước cân cá nhân kéo Nữ − Nam từ +0,1h về −4,3h; số ngày TN Nữ 0–4).
+- **Giới hạn toán học**: giờ SBH là NGUYÊN CA (Kho 6,5–7h, GH 9h, TN 6,5h) → (1) và (4) không đạt cùng lúc. Đo đường đánh đổi
+  (16 Nam/15 Nữ, TN không tính): ép Nam = Nữ → trong giới chênh 6–8h; tối thiểu chênh từng người → trong giới ≤ 2,5h nhưng Nam hơn Nữ
+  ~4h. Không có điểm giữa (bậc thang theo số ca).
+
+### Thiết kế
+1. `utils/roleBalancer.ts` — một hàm mục tiêu theo bậc: ràng buộc (không làm thêm vi phạm) → số ngày mỗi vai trò đều trong từng
+   giới (Σ mọi cặp max(0, chênh − 1), không phụ thuộc trung bình) → Σ (SBH − mức của giới)² + phạt chênh Nữ − Nam khác mục tiêu →
+   phụ (tổng giờ, ca vai trò cuối tuần, Kho sáng/chiều). Nước đi duy nhất: đổi nguyên ô 2 người cùng ngày (số người mỗi khung giữ
+   nguyên). Ủ nhiệt có hạt cố định (3 lần thử, giữ tốt nhất) + đánh bóng 2 pha (cùng giới / khác giới — khác giới không được lấy
+   "đều hơn" làm lý do, tránh trượt). Thay các bước cũ: cân số ca lần 2, cân giờ SBH, đánh bóng, chốt hạ, chấm điểm tổng hợp.
+2. "Ưu tiên SBH": "Không" → **"Nam = Nữ"** (mặc định, đúng yêu cầu); thêm **"Đều từng người"** (`SbhGenderBoost.individual`, bản
+   cũ bỏ qua trường mới). Ô "Chênh SBH" = chênh TRONG CÙNG GIỚI ở mọi chế độ. Dải "Đã đạt Nam = Nữ — trong giới còn chênh Xh" giải
+   thích + nút chuyển "Đều từng người".
+3. `ensureSpecialShiftSpacing` xáo bằng hạt cố định (bỏ Math.random) → cùng dữ liệu ra cùng lịch.
+4. Hộp Gợi ý: AI lỗi → giữ phương án tính toán, báo tiếng Việt (402 = hết tiền trả trước, cách nạp).
+
+### Kết quả đo (quét 12 tháng × 4 tỉ lệ Nam/Nữ × có/không tính TN × 2 chế độ = 192 lịch, mẫu ca + Yêu cầu trong ảnh)
+| Chế độ | TN tính SBH | Nữ − Nam (TB / lớn nhất) | Chênh trong giới TB (Nam / Nữ) |
+|---|---|---|---|
+| Nam = Nữ | không | 2,3h / 7,2h (ca lớn = không thể đạt, vd 13/18) | 8,2h / 6,3h |
+| Nam = Nữ | có | 0,1h / 0,3h | 8,5h / 6,4h |
+| Đều từng người | không | 4,7h | 4,0h / 1,9h |
+| Đều từng người | có | 4,6h | 2,9h / 0,7h |
+Mọi lịch: số ngày GH/Kho/TN trong từng giới lệch ≤ 1, 0 vi phạm ràng buộc, 0 lỗi cơ cấu Kho T2/T5, ≤ 0,7 s/lịch.
+Bản cũ cùng kịch bản (16/15, không ưu tiên): Nữ − Nam −4,0h, Nam chênh 5h, Kho Nam 2–4, TN Nữ 0–4.

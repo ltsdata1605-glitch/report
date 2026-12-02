@@ -26,6 +26,18 @@ const chup = async (page: Page, ten: string) => {
     fs.mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: `${SHOTS}/${ten}.png`, fullPage: false });
 };
+/** Cột "Số ngày SBH" của bảng lịch (GH, KH, TN — ô "-" = 0) theo mã NV: 1xxx = Nam, 2xxx = Nữ như dữ liệu gieo. */
+const docSoNgay = (page: Page) => page.evaluate(() => {
+    const table = document.getElementById('scheduleTable');
+    if (!table) return [];
+    const so = (td: Element | undefined) => Number((td?.textContent ?? '').trim().replace('-', '0')) || 0;
+    return [...table.querySelectorAll('tbody tr')].map(tr => {
+        const tds = tr.querySelectorAll('td');
+        const ma = (tds[1]?.textContent ?? '').trim().split(' - ')[0];
+        return { ma, sbh: so(tds[2]), gh: so(tds[5]), kh: so(tds[6]), tn: so(tds[7]) };
+    }).filter(r => /^\d{4}$/.test(r.ma));
+});
+const chenh = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
 /** Mỗi dòng bảng lịch: mã NV (1xxx = Nam, 2xxx = Nữ như dữ liệu gieo) + số ô mang nhãn TN / GH. */
 const docVaiTro = (page: Page) => page.evaluate(() => {
     const table = document.getElementById('scheduleTable');
@@ -37,10 +49,10 @@ const docVaiTro = (page: Page) => page.evaluate(() => {
 });
 
 /** Dev server lần đầu tối ưu phụ thuộc sẽ tự tải lại trang 1 lần → dựng lại harness (như phan-ca-doi-chieu-yeu-cau). */
-const moHarness = async (page: Page) => {
+const moHarness = async (page: Page, seed: PhanCaSeed = SEED) => {
     await page.goto('/');
-    const dung = () => page.evaluate(async ([duongDan, seed]) => (await import(duongDan as string)).mountHarness(seed),
-        [appPath('/tests/e2e/helpers/phanCaHarness.tsx'), SEED] as const).catch(() => undefined);
+    const dung = () => page.evaluate(async ([duongDan, s]) => (await import(duongDan as string)).mountHarness(s),
+        [appPath('/tests/e2e/helpers/phanCaHarness.tsx'), seed] as const).catch(() => undefined);
     const taiLai = page.waitForEvent('load', { timeout: 8_000 }).then(() => true, () => false);
     await dung();
     if (await taiLai) {
@@ -99,5 +111,61 @@ test('Phân Ca: TN "Chỉ Nữ" giữ đúng; Ưu tiên SBH Nữ +5h đạt; GH 
     await expect(page.getByRole('dialog', { name: /Quy Tắc "Giao Hàng"/i }).getByLabel('Ca 2345:')).toHaveValue('1');
     await page.getByRole('dialog', { name: /Quy Tắc "Giao Hàng"/i }).getByRole('button', { name: 'Hủy' }).click();
 
+    expect(loi).toEqual([]);
+});
+
+/** Mẫu ca 15 mục + Yêu cầu 8/15/12/15/20/8 đúng như ảnh chủ dự án (02/12), mặc định KHÔNG chọn ưu tiên giới = "Nam = Nữ". */
+const SEED_ANH: PhanCaSeed = {
+    ...SEED,
+    patterns: { [AIO]: ['123', '456', '45', '123', '456', '23', '45', '123', '456', '245', '123', '456', '235', '123', '56'] },
+    settings: { includeTnInSbh: false, autoAddWeekendShifts: true, sbhGenderBoost: { gender: null, hours: 5 } },
+};
+
+test('Phân Ca: mặc định "Nam = Nữ" + số ngày GH/Kho/TN đều trong từng giới; đổi sang "Đều từng người" → trong giới chênh ≤ 3h', async ({ page }) => {
+    test.setTimeout(120_000);
+    const loi: string[] = [];
+    page.on('pageerror', e => loi.push(e.message));
+    await moHarness(page, SEED_ANH);
+    await expect.poll(async () => (await docSoNgay(page)).length, { timeout: 40_000 }).toBe(31);
+
+    // 1) Ô chọn hiện "Nam = Nữ" (trước là "Không"), trung bình hai giới bằng nhau.
+    const uuTien = page.getByLabel('Ưu tiên SBH theo giới tính');
+    await expect(uuTien).toHaveValue('');
+    await expect(uuTien.locator('option')).toHaveText(['Nam = Nữ', 'Đều từng người', 'Nữ cao hơn', 'Nam cao hơn']);
+    const thucTe = page.getByTestId('phanca-sbh-gioi-thuc-te');
+    await expect(thucTe).toContainText(/Đạt: (Nam = Nữ|N(ữ|am) hơn [01](,\d)?h)/);
+
+    // 2) Số ngày từng vai trò: Nam với Nam, Nữ với Nữ chênh ≤ 1 ngày; GH chỉ Nam, TN chỉ Nữ (đúng Quy tắc).
+    const rows = await docSoNgay(page);
+    const nam = rows.filter(r => r.ma.startsWith('1')), nu = rows.filter(r => r.ma.startsWith('2'));
+    expect(chenh(nam.map(r => r.gh))).toBeLessThanOrEqual(1);
+    expect(chenh(nam.map(r => r.kh))).toBeLessThanOrEqual(1);
+    expect(chenh(nu.map(r => r.kh))).toBeLessThanOrEqual(1);
+    expect(chenh(nu.map(r => r.tn))).toBeLessThanOrEqual(1);
+    expect(nu.every(r => r.gh === 0) && nam.every(r => r.tn === 0)).toBe(true);
+    await chup(page, '3-nam-bang-nu');
+
+    // 3) Đạt Nam = Nữ nhưng trong giới còn chênh > 3h (giờ SBH là nguyên ca) → dải giải thích + nút "Đều từng người".
+    const chenhGioi = page.getByTestId('phanca-sbh-chenh-trong-gioi');
+    await expect(chenhGioi).toContainText('Đã đạt “Nam = Nữ”');
+    await expect(chenhGioi).toContainText('nguyên ca');
+    await chenhGioi.scrollIntoViewIfNeeded();
+    await chup(page, '4-dai-chenh-trong-gioi');
+    await chenhGioi.getByRole('button', { name: /Đều từng người/ }).click();
+
+    // 4) "Đều từng người": lịch xếp lại, mọi người trong cùng giới chênh ≤ 3h, số ngày vẫn đều, ô trung bình chỉ báo (không Đạt/Chưa đạt).
+    await expect(uuTien).toHaveValue('Deu');
+    await expect(chenhGioi).toHaveCount(0, { timeout: 20_000 });
+    await expect(thucTe).toContainText(/TB: (Nam = Nữ|N(ữ|am) hơn [\d,]+h)/);
+    await expect.poll(async () => {
+        const r = await docSoNgay(page);
+        const n = r.filter(x => x.ma.startsWith('1')), u = r.filter(x => x.ma.startsWith('2'));
+        return n.length > 0 && u.length > 0 ? Math.max(chenh(n.map(x => x.sbh)), chenh(u.map(x => x.sbh))) : 99;
+    }, { timeout: 20_000 }).toBeLessThanOrEqual(3);
+    const sau = await docSoNgay(page);
+    expect(chenh(sau.filter(r => r.ma.startsWith('1')).map(r => r.kh))).toBeLessThanOrEqual(1);
+    expect(chenh(sau.filter(r => r.ma.startsWith('2')).map(r => r.kh))).toBeLessThanOrEqual(1);
+    await page.getByTestId('phanca-sbh-gioi-thuc-te').scrollIntoViewIfNeeded();
+    await chup(page, '5-deu-tung-nguoi');
     expect(loi).toEqual([]);
 });
