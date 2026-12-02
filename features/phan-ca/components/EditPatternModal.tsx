@@ -426,9 +426,10 @@ const EditPatternModal: React.FC<EditPatternModalProps> = ({ currentPatterns, al
                 onClick={() => setIsAiModalOpen(true)}
                 disabled={!selectedDept || !reqsForAi}
                 icon="quick"
-                title={!reqsForAi ? 'Cần nhập Yêu Cầu nhân sự tối thiểu/ca trước' : undefined}
+                title={!reqsForAi ? 'Cần nhập Yêu Cầu nhân sự tối thiểu/ca trước' : 'Tính mẫu ca xoay khớp Yêu cầu bằng thuật toán (không cần AI)'}
             >
-                Gợi ý AI
+                {/* "Gợi ý AI" → "Gợi ý ca xoay" (2026-12-02): kết quả do thuật toán tính, AI chỉ là tuỳ chọn trong hộp gợi ý. */}
+                Gợi ý ca xoay
             </Button>
           </div>
 

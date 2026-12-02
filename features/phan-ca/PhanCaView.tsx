@@ -55,7 +55,7 @@ import { abbreviateVietnameseName } from './utils/stringUtils';
 import { DEFAULT_DEPARTMENT_PATTERNS, rotateArray, ZERO_REQUIREMENTS } from './constants';
 import { resolveDepartmentRequirement, summarizeCoverage, patternSupplyPerSlot, TIME_SLOTS } from './utils/requirements';
 import { findKhoCompositionIssues } from './utils/khoComposition';
-import { estimateSbhGenderBounds, isSbhBalancedStaff, SBH_GAP_TOLERANCE, summarizeSbhByGender, targetSbhGap } from './utils/sbhGender';
+import { estimateSbhGenderBounds, hasWorkingDay, isSbhBalancedStaff, SBH_GAP_TOLERANCE, summarizeSbhByGender, targetSbhGap } from './utils/sbhGender';
 import { suggestRotationPattern, roleCodeMinimums } from './utils/patternOptimizer';
 import { normalizePatternCode } from './utils/patternValidation';
 const App: React.FC = () => {
@@ -489,7 +489,7 @@ const App: React.FC = () => {
   // "Ưu tiên SBH: Nữ/Nam cao hơn X giờ" có đạt không (đo trên lịch HIỆN TẠI của bộ phận đang xem) + cận lý thuyết để nói vì sao
   // không thể đạt (vd GH 2 ca/ngày chỉ Nam). Trước 2026-12-01 không có gì báo — chủ dự án chọn "Nữ cao hơn" mà Nam vẫn cao hơn.
   const sbhGenderStatus = useMemo(() => {
-    const deptStaff = staffList.filter(s => s.department === departmentFilter && isSbhBalancedStaff(s) && s.schedule.some(info => !!info?.shift));
+    const deptStaff = staffList.filter(s => s.department === departmentFilter && isSbhBalancedStaff(s) && hasWorkingDay(s));
     const summary = summarizeSbhByGender(deptStaff, includeTnInSbh);
     if (!summary) return null;
     // null = "Đều từng người" (không đặt mục tiêu giữa hai giới); 0 = Nam = Nữ; ±X = Nữ/Nam cao hơn X giờ.

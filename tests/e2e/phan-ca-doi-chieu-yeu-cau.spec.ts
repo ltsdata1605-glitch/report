@@ -75,7 +75,7 @@ test('Phân Ca: chẩn đoán dư người do mẫu ca → gợi ý mẫu khớp
     await doiChieu.getByRole('button', { name: /Mở Ca Xoay/ }).click();
     const mau = page.getByRole('dialog', { name: /Quản Lý Mẫu Ca Xoay/i });
     await expect(mau).toBeVisible();
-    await mau.getByRole('button', { name: 'Gợi ý AI' }).click();
+    await mau.getByRole('button', { name: 'Gợi ý ca xoay' }).click();
     const goiY = page.getByRole('dialog', { name: /Gợi Ý Ca Xoay cho/i });
     const duKien = goiY.getByTestId('du-kien-ca-xoay');
     await expect(duKien).toBeVisible({ timeout: 15_000 });

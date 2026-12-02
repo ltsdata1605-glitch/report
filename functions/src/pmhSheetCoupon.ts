@@ -13,10 +13,13 @@ import { google } from 'googleapis';
 
 const SPREADSHEET_ID = '1XdnwrBdnHIXQuq-0Vq8YzpA_dBT_qoUETemCf8-UC9M';
 export const PMH_SHEET_GROUP_ID = 'Ceb71871d0e9982527d01f68691075988';
+/** Tạm tắt tính năng tự động phát mã từ Google Sheet theo yêu cầu (2026-12-02). */
+export const PMH_SHEET_COUPON_ENABLED: boolean = false;
 const SHEET_COUPON = 'Coupon';
 const SHEET_LOG = 'YeuCauPhatMa';
 
 export function isPmhSheetGroup(groupId: string | undefined): boolean {
+    if (!PMH_SHEET_COUPON_ENABLED) return false;
     return groupId === PMH_SHEET_GROUP_ID;
 }
 
@@ -68,6 +71,11 @@ export async function handlePmhSheetCoupon(params: {
     messageId: string;
     quoteToken?: string;
 }): Promise<{ couponCode: string; loaiPMH: string; maKho: string; mdh: string } | null> {
+    if (!PMH_SHEET_COUPON_ENABLED) {
+        console.info('[pmhSheetCoupon] Tính năng phát mã từ Google Sheet đã được tắt, bỏ qua.');
+        return null;
+    }
+
     const { loaiPMH, maKho, mdh } = parsePmhSheetForm(params.text);
     if (!loaiPMH) {
         console.warn('[pmhSheetCoupon] Form không có Loại PMH, bỏ qua.');

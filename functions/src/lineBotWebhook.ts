@@ -14,7 +14,7 @@ import { extractBareCouponCode, buildCouponStatusReply } from './couponLookup';
 import { getGroupFeatures, type GroupFeatures, type GroupFeatureKey } from './groupFeatureHelper';
 import { allocatePmhSequence, formatPmhLabel, couponKind } from './pmhSequence';
 import { enqueuePmhRelay } from './pmhRelay';
-import { isPmhSheetGroup, looksLikePmhSheetForm, handlePmhSheetCoupon, buildPmhSheetFlexMessage } from './pmhSheetCoupon';
+import { PMH_SHEET_COUPON_ENABLED, isPmhSheetGroup, looksLikePmhSheetForm, handlePmhSheetCoupon, buildPmhSheetFlexMessage } from './pmhSheetCoupon';
 import { laIdDocHopLe } from './firestoreDocId';
 import { moTaLoiLine, laHetHanMuc } from './lineErrors';
 import { layHanMuc, uocTinhNotifyCuaBot } from './lineQuota';
@@ -3712,8 +3712,8 @@ export const lineBotWebhook = onRequest(
                     }
                     continue;
                 }
-                // PMH Sheet Coupon: group cố định → tìm mã từ Google Sheet, reply trích dẫn
-                if (isPmhSheetGroup(groupId) && looksLikePmhSheetForm(cleanText)) {
+                // PMH Sheet Coupon: group cố định → tìm mã từ Google Sheet, reply trích dẫn (hiện đã tắt qua PMH_SHEET_COUPON_ENABLED)
+                if (PMH_SHEET_COUPON_ENABLED && isPmhSheetGroup(groupId) && looksLikePmhSheetForm(cleanText)) {
                     try {
                         const userProfile = await getLineUserProfile(token, senderUserId, groupId);
                         const displayName = userProfile?.displayName || 'Bạn';

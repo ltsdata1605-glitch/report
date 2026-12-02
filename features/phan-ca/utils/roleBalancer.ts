@@ -8,8 +8,11 @@ import { genderAllowedForRole, type SpecialRoleTag } from './rules';
  * trong từng giới còn chênh 6–7h, số ngày Kho của Nam lệch 2–3 ngày.
  *
  * So từng BẬC (bậc trên quyết định trước, bậc dưới chỉ dùng khi bậc trên hoà):
- *  1. Ràng buộc — không bao giờ làm thêm vi phạm: vai trò ngay sau ngày Giao hàng, 2 ngày vai trò liền nhau, Kho/TN cùng loại cách
- *     < 3 ngày, GH cách < 7 ngày, > 1 Kho/GH trong khối T6-T7-CN, Nam có GH cuối tuần lại làm Kho cuối tuần, cơ cấu Kho T2/T5.
+ *  1a. Ràng buộc TUYỆT ĐỐI (bản cũ ghi "Ràng buộc tuyệt đối") — không bao giờ làm thêm: vai trò ngay sau ngày Giao hàng, Nam có GH
+ *      cuối tuần lại làm Kho cuối tuần, cơ cấu Kho T2/T5 ("2 Nam" / "1 Nam + 1 Nữ" người dùng chọn).
+ *  1b. Khoảng cách — không làm thêm: 2 ngày vai trò liền nhau, Kho/TN cùng loại cách < 3 ngày, GH cách < 7 ngày, > 1 Kho/GH trong
+ *      khối T6-T7-CN. (Rà soát 02/12: gộp 1a với 1b thì bộ cân đổi cơ cấu Kho T2/T5 lấy bớt vi phạm khoảng cách — 6 Nam/25 Nữ
+ *      "2 Nam" ra 3 ngày Kho 1 Nam + 1 Nữ, bản cũ không bao giờ.)
  *  2. Số ngày GH / Kho / TN đều trong TỪNG giới (Nam với Nam, Nữ với Nữ — chỉ người được làm vai trò đó theo Quy tắc): mọi người
  *     chênh nhau tối đa 1 ngày.
  *  3. Giờ SBH: Σ (SBH người − mức của giới mình)² + phạt chênh trung bình Nữ − Nam khác mục tiêu (Nam = Nữ, hoặc "Ưu tiên SBH").
@@ -67,12 +70,17 @@ export interface RoleBalanceOptions {
   gapWeight?: number;
   rules?: Partial<SchedulingRules>;
   busySchedule?: BusySchedule;
-  /** Trần thời gian tìm kiếm (ms) — lịch rất đông người vẫn trả kết quả kịp. */
+  /**
+   * Lưới an toàn thời gian (ms). Độ dài tìm kiếm do SỐ LẦN LẶP quyết định (cố định theo cỡ lịch) nên cùng dữ liệu ra cùng lịch trên
+   * máy nhanh lẫn chậm; trần này chỉ cắt khi máy quá chậm (khi đó `timedOut` = true).
+   */
   timeBudgetMs?: number;
 }
 
 export interface RoleBalanceScore {
-  /** Bậc 1: số vi phạm ràng buộc. */
+  /** Bậc 1a: vi phạm ràng buộc tuyệt đối (vai trò ngay sau GH, Nam GH cuối tuần + Kho cuối tuần, cơ cấu Kho T2/T5). */
+  hardViolations: number;
+  /** Bậc 1b: vi phạm khoảng cách giữa các ca vai trò. */
   violations: number;
   /** Bậc 2: Σ mọi cặp cùng giới max(0, chênh số ngày vai trò − 1) — 0 khi mọi người chênh ≤ 1 ngày. */
   countExcess: number;
@@ -99,14 +107,14 @@ export function balanceRoleAssignments(staffList: StaffMember[], opts: RoleBalan
     return false;
   });
   const P = people.length;
-  const zero: RoleBalanceScore = { violations: 0, countExcess: 0, cost: 0 };
+  const zero: RoleBalanceScore = { hardViolations: 0, violations: 0, countExcess: 0, cost: 0 };
   if (P < 2) return { moves: 0, sweeps: 0, timedOut: false, before: zero, after: zero };
 
   const rules = opts.rules ?? {};
   const busy = opts.busySchedule ?? {};
   const includeTn = opts.includeTn;
   const gapWeight = opts.gapWeight ?? DEFAULT_GAP_WEIGHT;
-  const deadline = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + (opts.timeBudgetMs ?? 1500);
+  const deadline = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + (opts.timeBudgetMs ?? 8000);
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
   // ---- Lịch tháng ----
@@ -174,13 +182,14 @@ export function balanceRoleAssignments(staffList: StaffMember[], opts: RoleBalan
   const hours = new Array<number>(P).fill(0);
   const weekendRoles = new Array<number>(P).fill(0);
   const khoTime = new Array<number>(P).fill(0); // số Kho sáng − số Kho chiều
-  const viol = new Array<number>(P).fill(0);
+  const hard = new Array<number>(P).fill(0); // vi phạm tuyệt đối của từng người
+  const soft = new Array<number>(P).fill(0); // vi phạm khoảng cách của từng người
 
   const recomputePerson = (p: number) => {
     const r = roleOf[p];
     const c = count[p];
     c[1] = c[2] = c[3] = 0;
-    let s = 0, h = 0, wk = 0, kt = 0, v = 0, weekendGh = false;
+    let s = 0, h = 0, wk = 0, kt = 0, vh = 0, vs = 0, weekendGh = false;
     const block = new Map<number, number>();
     for (let d = 1; d <= D; d++) {
       const code = codeOf[p][d];
@@ -192,22 +201,28 @@ export function balanceRoleAssignments(staffList: StaffMember[], opts: RoleBalan
       if (isWeekend(d)) { wk++; if (x === GH) weekendGh = true; }
       if (x === KHO) kt += MORNING.test(code) && !AFTERNOON.test(code) ? 1 : AFTERNOON.test(code) && !MORNING.test(code) ? -1 : 0;
       // Ràng buộc (giống isSafeForSpecial / isSafeForKho / preventWeekendDoubleShift của scheduleUtils)
-      if (d > 1 && r[d - 1] === GH) v++; // vai trò ngay sau ngày Giao hàng
-      if (d < D && r[d + 1] !== NONE) v++; // 2 ngày vai trò liền nhau
+      if (d > 1 && r[d - 1] === GH) vh++; // TUYỆT ĐỐI: vai trò ngay sau ngày Giao hàng
+      if (d < D && r[d + 1] !== NONE) vs++; // 2 ngày vai trò liền nhau
       const gap = x === GH ? GH_MIN_GAP_DAYS : KHO_TN_MIN_GAP_DAYS;
-      for (let k = 2; k <= gap && d + k <= D; k++) if (r[d + k] === x) v++;
+      for (let k = 2; k <= gap && d + k <= D; k++) if (r[d + k] === x) vs++;
       if ((x === GH || x === KHO) && !Number.isNaN(blockKey[d])) block.set(blockKey[d], (block.get(blockKey[d]) || 0) + 1);
     }
-    for (const n of block.values()) if (n > 1) v += n - 1;
-    if (male[p] && weekendGh) for (let d = 1; d <= D; d++) if (r[d] === KHO && isWeekend(d)) v++;
+    for (const n of block.values()) if (n > 1) vs += n - 1;
+    // TUYỆT ĐỐI: Nam có Giao hàng cuối tuần thì không làm Kho cuối tuần (isSafeForKho).
+    if (male[p] && weekendGh) for (let d = 1; d <= D; d++) if (r[d] === KHO && isWeekend(d)) vh++;
     sbh[p] = s;
     hours[p] = h;
     weekendRoles[p] = wk;
     khoTime[p] = kt;
-    viol[p] = v;
+    hard[p] = vh;
+    soft[p] = vs;
   };
   for (let p = 0; p < P; p++) recomputePerson(p);
 
+  /**
+   * Cơ cấu Kho T2/T5 của ngày d — đếm GIỐNG findKhoCompositionIssues (mỗi cặp ngày × mã sai cơ cấu = 1 lỗi hiện trên giao diện),
+   * ×10 để luôn nặng hơn phần "sai ít hay sai nhiều" cộng thêm (số Nữ trong cặp "2 Nam" / độ lệch khỏi 1 Nam).
+   */
   const monThuViolations = (d: number): number => {
     if (pairCodes.length === 0 || (dow[d] !== 1 && dow[d] !== 4)) return 0;
     let v = 0;
@@ -218,7 +233,9 @@ export function balanceRoleAssignments(staffList: StaffMember[], opts: RoleBalan
         total++;
         if (male[p]) nam++;
       }
-      v += composition === '1Nam1Nu' ? (total >= 2 ? Math.abs(nam - 1) : 0) : total - nam;
+      const nu = total - nam;
+      const ok = composition === '1Nam1Nu' ? nam >= 1 && nu >= 1 : nam >= 2;
+      v += (ok ? 0 : 10) + (composition === '1Nam1Nu' ? (total >= 2 ? Math.abs(nam - 1) : 0) : nu);
     }
     return v;
   };
@@ -264,14 +281,16 @@ export function balanceRoleAssignments(staffList: StaffMember[], opts: RoleBalan
     + W_KHO_TIME * khoTime[p] ** 2;
 
   const score = (): RoleBalanceScore => {
-    let violations = 0, countExcess = 0, cost = gapTerm();
-    for (let p = 0; p < P; p++) { violations += viol[p]; cost += personCost(p); }
-    for (let d = 1; d <= D; d++) violations += mt[d];
+    let hardViolations = 0, violations = 0, countExcess = 0, cost = gapTerm();
+    for (let p = 0; p < P; p++) { hardViolations += hard[p]; violations += soft[p]; cost += personCost(p); }
+    for (let d = 1; d <= D; d++) hardViolations += mt[d];
     for (const g of gp) countExcess += g;
-    return { violations, countExcess, cost };
+    return { hardViolations, violations, countExcess, cost };
   };
 
   // ---- Nước đi: đổi nguyên ô (a, d) ↔ (b, d) ----
+  /** Chênh 4 bậc của một nước đi: [ràng buộc tuyệt đối, khoảng cách, số ngày lệch, giờ SBH + phụ]. Âm = tốt hơn. */
+  type Delta = [number, number, number, number];
   const canSwap = (a: number, b: number, d: number): boolean => {
     const ra = roleOf[a][d], rb = roleOf[b][d];
     if (ra === NONE && rb === NONE) return false;
@@ -292,15 +311,16 @@ export function balanceRoleAssignments(staffList: StaffMember[], opts: RoleBalan
     const c = codeOf[a][d]; codeOf[a][d] = codeOf[b][d]; codeOf[b][d] = c;
   };
 
-  /** Áp đổi, tính chênh 3 bậc; `keep` = false thì trả lại như cũ. */
-  const trySwap = (a: number, b: number, d: number, keep: boolean): [number, number, number] => {
+  /** Áp đổi, tính chênh 4 bậc [tuyệt đối, khoảng cách, số ngày, giờ]; `keep` = false thì trả lại như cũ. */
+  const trySwap = (a: number, b: number, d: number, keep: boolean): Delta => {
     const ra = roleOf[a][d], rb = roleOf[b][d];
     const affected = new Set<number>([...(ra ? groupsOfRole[ra] : []), ...(rb ? groupsOfRole[rb] : [])]);
-    const oldViol = viol[a] + viol[b] + mt[d];
+    const oldHard = hard[a] + hard[b] + mt[d];
+    const oldSoft = soft[a] + soft[b];
     let oldGp = 0;
     for (const gi of affected) oldGp += gp[gi];
     const oldCost = personCost(a) + personCost(b) + gapTerm();
-    const saved = [a, b].map(p => ({ c: [...count[p]], s: sbh[p], h: hours[p], w: weekendRoles[p], k: khoTime[p], v: viol[p] }));
+    const saved = [a, b].map(p => ({ c: [...count[p]], s: sbh[p], h: hours[p], w: weekendRoles[p], k: khoTime[p], vh: hard[p], vs: soft[p] }));
     const savedMt = mt[d];
     const savedGp = [...affected].map(gi => gp[gi]);
     const savedSums = [sumNam, sumNu];
@@ -314,8 +334,9 @@ export function balanceRoleAssignments(staffList: StaffMember[], opts: RoleBalan
     mt[d] = monThuViolations(d);
     let newGp = 0;
     for (const gi of affected) { gp[gi] = groupPenalty(gi); newGp += gp[gi]; }
-    const result: [number, number, number] = [
-      viol[a] + viol[b] + mt[d] - oldViol,
+    const result: Delta = [
+      hard[a] + hard[b] + mt[d] - oldHard,
+      soft[a] + soft[b] - oldSoft,
       newGp - oldGp,
       personCost(a) + personCost(b) + gapTerm() - oldCost,
     ];
@@ -323,7 +344,7 @@ export function balanceRoleAssignments(staffList: StaffMember[], opts: RoleBalan
       swapRaw(a, b, d);
       [a, b].forEach((p, i) => {
         count[p] = saved[i].c; sbh[p] = saved[i].s; hours[p] = saved[i].h;
-        weekendRoles[p] = saved[i].w; khoTime[p] = saved[i].k; viol[p] = saved[i].v;
+        weekendRoles[p] = saved[i].w; khoTime[p] = saved[i].k; hard[p] = saved[i].vh; soft[p] = saved[i].vs;
       });
       mt[d] = savedMt;
       [...affected].forEach((gi, i) => { gp[gi] = savedGp[i]; });
@@ -331,20 +352,19 @@ export function balanceRoleAssignments(staffList: StaffMember[], opts: RoleBalan
     }
     return result;
   };
-  type Delta = [number, number, number];
-  const NO_CHANGE: Delta = [0, 0, 0];
-  /** Pha 1 (cùng giới): so đủ 3 bậc — ràng buộc → số ngày đều → giờ. */
+  const NO_CHANGE: Delta = [0, 0, 0, 0];
+  /** Pha 1 (cùng giới): so đủ 4 bậc — tuyệt đối → khoảng cách → số ngày đều → giờ. */
   const betterWithinGender = (x: Delta, y: Delta) =>
-    x[0] < y[0] || (x[0] === y[0] && (x[1] < y[1] || (x[1] === y[1] && x[2] < y[2] - EPS)));
+    x[0] < y[0] || (x[0] === y[0] && (x[1] < y[1] || (x[1] === y[1] && (x[2] < y[2] || (x[2] === y[2] && x[3] < y[3] - EPS)))));
   /**
    * Pha 2 (khác giới): số ngày đều chỉ là ĐIỀU KIỆN (không được lệch thêm), không phải lý do để đổi. Nếu cho "đều hơn" làm lý do
    * thì chuyển Kho từ Nữ sang Nam luôn trông có lợi (mức trung bình của mỗi giới dịch theo) → trượt dần, đo được Nữ − Nam −17h.
    */
-  const crossAllowed = (x: Delta) => x[0] < 0 || (x[0] === 0 && x[1] <= 0);
-  const betterCross = (x: Delta, y: Delta) => x[0] < y[0] || (x[0] === y[0] && x[2] < y[2] - EPS);
+  const crossAllowed = (x: Delta) => x[0] < 0 || (x[0] === 0 && (x[1] < 0 || (x[1] === 0 && x[2] <= 0)));
+  const betterCross = (x: Delta, y: Delta) => x[0] < y[0] || (x[0] === y[0] && (x[1] < y[1] || (x[1] === y[1] && x[3] < y[3] - EPS)));
   const betterScore = (x: RoleBalanceScore, y: RoleBalanceScore) =>
-    x.violations < y.violations || (x.violations === y.violations
-      && (x.countExcess < y.countExcess || (x.countExcess === y.countExcess && x.cost < y.cost - EPS)));
+    x.hardViolations < y.hardViolations || (x.hardViolations === y.hardViolations && (x.violations < y.violations
+      || (x.violations === y.violations && (x.countExcess < y.countExcess || (x.countExcess === y.countExcess && x.cost < y.cost - EPS)))));
 
   let moves = 0, sweeps = 0, timedOut = false;
 
@@ -373,7 +393,7 @@ export function balanceRoleAssignments(staffList: StaffMember[], opts: RoleBalan
               improved = true;
             }
           }
-          if (now() > until) return improvedAny || improved;
+          if (now() > until) { timedOut = true; return improvedAny || improved; }
         }
         if (!improved) break;
         improvedAny = true;
@@ -404,11 +424,11 @@ export function balanceRoleAssignments(staffList: StaffMember[], opts: RoleBalan
     const roleCells: [number, number][] = [];
     for (let d = 1; d <= D; d++) for (let p = 0; p < P; p++) if (roleOf[p][d] !== NONE) roleCells.push([p, d]);
     if (roleCells.length === 0) return;
-    const scalar = (x: Delta) => W_VIOLATION * x[0] + W_COUNT * x[1] + x[2];
+    const scalar = (x: Delta) => W_VIOLATION * (1000 * x[0] + x[1]) + W_COUNT * x[2] + x[3];
     const iterations = Math.min(60000, 1500 * Math.max(1, roleCells.length / 10));
     const T0 = 40, T1 = 0.05;
     for (let it = 0; it < iterations; it++) {
-      if ((it & 1023) === 0 && now() > until) return;
+      if ((it & 1023) === 0 && now() > until) { timedOut = true; return; }
       const k = Math.floor(rand() * roleCells.length);
       const [a, d] = roleCells[k];
       const b = Math.floor(rand() * P);
@@ -416,7 +436,8 @@ export function balanceRoleAssignments(staffList: StaffMember[], opts: RoleBalan
       const delta3 = trySwap(a, b, d, false);
       const cost = scalar(delta3);
       const temp = T0 * Math.pow(T1 / T0, it / iterations);
-      if (cost < -EPS || (delta3[0] <= 0 && rand() < Math.exp(-cost / temp))) {
+      // Không bao giờ nhận nước làm thêm vi phạm (tuyệt đối hay khoảng cách); còn lại theo nhiệt độ.
+      if (delta3[0] <= 0 && delta3[1] <= 0 && (cost < -EPS || rand() < Math.exp(-cost / temp))) {
         trySwap(a, b, d, true);
         moves++;
         // Chuyển vai trò sang người đang làm ca thường → ô vai trò ngày d giờ thuộc b. Đổi chéo 2 vai trò thì cả hai vẫn có vai trò.
@@ -447,22 +468,17 @@ export function balanceRoleAssignments(staffList: StaffMember[], opts: RoleBalan
   const snapshot = () => people.map(s => s.schedule.slice());
 
   // Nhiều lần thử với hạt khác nhau từ CÙNG điểm xuất phát, giữ phương án tốt nhất (đo: 1 lần thử kẹt ~4% số lần ở "Đều từng
-  // người" — chênh trong giới 8,5h thay vì 2,5h). Hạt cố định theo tháng + số người → cùng dữ liệu luôn ra cùng lịch.
+  // người" — chênh trong giới 8,5h thay vì 2,5h). Độ dài mỗi lần thử = số vòng lặp cố định theo cỡ lịch (KHÔNG theo đồng hồ) → cùng
+  // dữ liệu ra cùng lịch trên máy nhanh lẫn chậm (rà soát 02/12); lịch rất đông người thử ít lần hơn cho nhanh.
   const before = score();
-  const start = now();
-  const budget = opts.timeBudgetMs ?? 1500;
-  const ATTEMPTS = 3;
+  const ATTEMPTS = P <= 45 ? 3 : P <= 70 ? 2 : 1;
   const initial = snapshot();
   let bestCells = initial;
   let bestScore = before;
-  let attemptsDone = 0;
-  for (let attempt = 0; attempt < ATTEMPTS && now() < deadline; attempt++) {
+  for (let attempt = 0; attempt < ATTEMPTS && !timedOut; attempt++) {
     if (attempt > 0) loadCells(initial);
-    const attemptStart = now();
-    const slice = Math.max(0, deadline - attemptStart) / (ATTEMPTS - attempt);
-    anneal(((opts.year * 12 + opts.month) * 97 + P * 31 + D + attempt * 7919) >>> 0, attemptStart + slice * 0.75);
-    polish(attemptStart + slice);
-    attemptsDone++;
+    anneal(((opts.year * 12 + opts.month) * 97 + P * 31 + D + attempt * 7919) >>> 0, deadline);
+    polish(deadline);
     const result = score();
     // Chỉ nhận phương án tốt hơn (kể cả so với lúc vào) — không bao giờ trả lịch kém hơn lịch nhận vào.
     if (betterScore(result, bestScore)) {
@@ -470,7 +486,6 @@ export function balanceRoleAssignments(staffList: StaffMember[], opts: RoleBalan
       bestCells = snapshot();
     }
   }
-  timedOut = attemptsDone < ATTEMPTS || now() - start > budget;
   loadCells(bestCells);
   return { moves, sweeps, timedOut, before, after: score() };
 }

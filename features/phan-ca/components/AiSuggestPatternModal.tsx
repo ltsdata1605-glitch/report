@@ -6,7 +6,7 @@ import { Button } from '../../../components/shared/ui/Button';
 import { Input } from '../../../components/shared/ui/Input';
 import { Select } from '../../../components/shared/ui/Select';
 import { Textarea } from '../../../components/shared/ui/Textarea';
-import { getErrorMessage } from '../../../utils/dataUtils';
+import { aiDangTamDung, danhDauAiTamDung, moTaLoiGoiAi, phanLoaiLoiGoiAi } from '../utils/aiErrors';
 import { useAuth } from '../../../contexts/AuthContext';
 import { Tabs } from '../../../components/shared/ui/Tabs';
 import { HOURS_CONFIG, KHO_TN_MIN_GAP_DAYS, GH_MIN_GAP_DAYS } from '../constants';
@@ -30,27 +30,6 @@ interface AiSuggestPatternModalProps {
 
 const DEFAULT_COMMON_SHIFTS = '123, 456, 2345, 12, 56, 23, 45';
 
-/**
- * Lỗi gọi AI → câu tiếng Việt nói rõ phải làm gì. Đo 2026-12-01 (log hàm generateWithGemini): MỌI lượt gọi bị Google trả 402
- * "Your prepayment credits are depleted" — tài khoản trả trước Gemini của dự án hết tiền; app hiện nguyên chuỗi JSON tiếng Anh và
- * XOÁ luôn phương án đã tính → người dùng thấy "Gợi ý AI không hoạt động".
- */
-export const moTaLoiGoiAi = (e: unknown): string => {
-    const raw = getErrorMessage(e) || '';
-    const code = (e as { code?: string } | null)?.code ?? '';
-    if (/402|prepayment|credits? (are )?depleted|billing/i.test(raw)) {
-        return 'AI (Gemini) đang tạm dừng: tài khoản trả trước Gemini của dự án đã HẾT TIỀN (Google báo lỗi 402). Chủ tài khoản nạp thêm tại Google AI Studio (ai.studio → Billing) để dùng lại. Phương án tính toán bên dưới không cần AI — vẫn Áp Dụng được.';
-    }
-    if (/429|RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(raw) || code.endsWith('resource-exhausted')) {
-        return 'AI (Gemini) đang quá hạn mức gọi — thử lại sau ít phút. Phương án tính toán bên dưới không cần AI — vẫn Áp Dụng được.';
-    }
-    if (code.endsWith('unauthenticated')) return 'Cần đăng nhập để dùng AI. Phương án tính toán bên dưới vẫn Áp Dụng được.';
-    if (code.endsWith('permission-denied')) return 'Tài khoản chưa được duyệt nên chưa dùng được AI. Phương án tính toán bên dưới vẫn Áp Dụng được.';
-    if (/deadline|timeout|quá \d+s/i.test(raw) || code.endsWith('deadline-exceeded')) {
-        return 'AI phản hồi quá lâu — thử lại sau. Phương án tính toán bên dưới vẫn Áp Dụng được.';
-    }
-    return `Không hỏi được AI: ${raw || 'lỗi không rõ'}. Phương án tính toán bên dưới vẫn Áp Dụng được.`;
-};
 const SLOT_KEYS = ['1', '2', '3', '4', '5', '6'];
 
 type SpecialShiftRole = 'kho' | 'tn' | 'gh';
@@ -96,6 +75,10 @@ const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, 
     const [mode, setMode] = useState<PatternMode>('match');
     const [expectedAbsent, setExpectedAbsent] = useState(0);
     const [isLoading, setIsLoading] = useState(false);
+    const [aiTamDung, setAiTamDung] = useState(aiDangTamDung);
+    // Mẫu đang hiện — đọc SAU khi chờ AI (closure của handleGenerate giữ giá trị lúc bấm).
+    const suggestionRef = useRef<string[] | null>(null);
+    suggestionRef.current = suggestion;
     const [suggestion, setSuggestion] = useState<string[] | null>(null);
     const [source, setSource] = useState<'quick' | 'ai' | null>(null);
     const [optimized, setOptimized] = useState<PatternSuggestion | null>(null);
@@ -124,17 +107,10 @@ const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, 
         minCodeCounts: roleMinimums,
     }), [totalStaff, slotRequirements, allowedCodeList, maxHours, days, mode, hourConfig, expectedAbsent, roleMinimums]);
 
-    const validateSuggestion = useCallback((candidate: unknown[]): string[] => {
-        const allowedCodes = allowedCodeList;
-        const expectedLength = totalStaff;
-        const result = validatePattern(candidate, { allowedCodes, expectedLength });
-        if (result.errors.length > 0) {
-            setError(result.errors.join(' '));
-            return [];
-        }
-        setError(null);
-        return result.pattern.length > 0 ? result.pattern : [];
-    }, [allowedCodeList, totalStaff]);
+    /** Kiểm mẫu AI trả về: đúng số mục (= số NV), chỉ mã ca cho phép. Trả lỗi để nơi gọi tự quyết báo gì. */
+    const validateSuggestion = useCallback((candidate: unknown[]) =>
+        validatePattern(candidate, { allowedCodes: allowedCodeList, expectedLength: totalStaff }),
+    [allowedCodeList, totalStaff]);
 
     // Ước lượng nhanh xem mẫu ca AI trả về có đủ "nguyên liệu" (số lượng nhân sự, độ phủ ca)
     // để thuật toán phân ca thật (scheduleService.ts/scheduleUtils.ts) đáp ứng các ràng buộc
@@ -295,24 +271,31 @@ MỤC TIÊU theo thứ tự ưu tiên:
 
 Trả về JSON đúng định dạng: {"ca_xoay": ["mã ca", ...]} với đúng ${totalStaff} phần tử.`;
 
-        // AI hỏng / trả mẫu sai → hiện phương án tính toán (không cần AI) để vẫn dùng được.
-        const showReference = () => {
-            if (reference.pattern.length === 0) return;
+        // AI hỏng / trả mẫu sai → GIỮ phương án đang hiện (có thể người dùng vừa đổi mục tiêu / dự phòng nghỉ và tính lại trong lúc chờ —
+        // rà soát 02/12: bản trước đè lại mẫu lúc bấm). Chỉ khi chưa có mẫu nào mới hiện phương án tính lúc bấm.
+        const keepOrShowReference = () => {
+            if (suggestionRef.current || reference.pattern.length === 0) return;
             setSuggestion(reference.pattern);
             setSource('quick');
             setFeasibilityWarnings([...reference.warnings, ...checkFeasibility(reference.pattern)]);
         };
         try {
             const caXoay = await suggestShiftPattern(functions, prompt);
-            const validPattern = validateSuggestion(caXoay);
-            if (validPattern.length === 0) { showReference(); return; }
+            const checked = validateSuggestion(caXoay);
+            if (checked.errors.length > 0 || checked.pattern.length === 0) {
+                setError(`AI trả mẫu không dùng được (${checked.errors.join(' ') || 'mẫu rỗng'}). Đang giữ phương án tính toán — vẫn Áp Dụng được.`);
+                keepOrShowReference();
+                return;
+            }
+            const validPattern = checked.pattern;
             setSuggestion(validPattern);
             setSource('ai');
             setFeasibilityWarnings(checkFeasibility(validPattern));
         } catch (e: unknown) {
             console.error(e);
             setError(moTaLoiGoiAi(e));
-            showReference();
+            if (danhDauAiTamDung(phanLoaiLoiGoiAi(e))) setAiTamDung(true);
+            keepOrShowReference();
         } finally {
             setIsLoading(false);
         }
@@ -398,7 +381,14 @@ Trả về JSON đúng định dạng: {"ca_xoay": ["mã ca", ...]} với đúng
             footer={
                 <div className="flex justify-end gap-3">
                     <Button variant="secondary" onClick={onClose}>Hủy</Button>
-                    <Button variant="secondary" onClick={handleGenerate} isLoading={isLoading}>Hỏi AI</Button>
+                    {/* Thuật toán là đường chính (mở hộp là có mẫu); AI chỉ là ý kiến thêm để so sánh — tự ẩn khi AI báo tạm dừng. */}
+                    {aiTamDung ? (
+                        <span className="self-center text-xs text-slate-500" data-testid="ai-tam-dung" title="Gemini báo hết tiền / hết hạn mức — nút “Hỏi thêm AI” tự hiện lại sau">
+                            AI tạm dừng — dùng phương án tính toán
+                        </span>
+                    ) : (
+                        <Button variant="ghost" onClick={handleGenerate} isLoading={isLoading} title="Tuỳ chọn: hỏi AI một phương án để so sánh — AI thường dư người hơn thuật toán">Hỏi thêm AI</Button>
+                    )}
                     <Button variant="secondary" onClick={handleGenerateDeterministic}>Tính lại mẫu</Button>
                     <Button
                         onClick={() => suggestion && onApply(suggestion)}
@@ -525,7 +515,7 @@ Trả về JSON đúng định dạng: {"ca_xoay": ["mã ca", ...]} với đúng
 
                                 {aiWorseThanOptimized && optimized && (
                                     <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-control text-xs text-amber-800">
-                                        Gợi ý AI lệch Yêu cầu nhiều hơn phương án tính toán
+                                        Mẫu của AI lệch Yêu cầu nhiều hơn phương án tính toán
                                         (AI: dư {Math.round((evaluation?.personSlotsOver ?? 0) / days * 10) / 10}, thiếu {Math.round((evaluation?.personSlotsUnder ?? 0) / days * 10) / 10};
                                         tính toán: dư {Math.round((optimized.evaluation?.personSlotsOver ?? 0) / days * 10) / 10}, thiếu {Math.round((optimized.evaluation?.personSlotsUnder ?? 0) / days * 10) / 10} người·khung/ngày).
                                         <Button variant="inline-link" className="ml-1 text-xs font-semibold" onClick={() => { setSuggestion(optimized.pattern); setSource('quick'); setFeasibilityWarnings([...optimized.warnings, ...checkFeasibility(optimized.pattern)]); }}>

@@ -20,6 +20,14 @@ export const isSbhBalancedStaff = (staff: Pick<StaffMember, 'department'>): bool
   return !dept.includes('quản lý') && !dept.includes('trưởng ca') && !dept.includes('tiếp đón') && !dept.includes('kế toán');
 };
 
+/**
+ * Có ít nhất 1 ngày đi làm (ô có mã ca, không phải OFF) — CÙNG tiêu chí với bộ cân bằng (utils/roleBalancer.ts). Người nghỉ cả
+ * tháng không có giờ SBH nào để chia nên không tính vào trung bình Nam/Nữ (rà soát 02/12: tính vào thì "Nam = Nữ" báo "chưa đạt"
+ * mãi dù lịch đã cân — vd 1 Nữ nghỉ cả tháng làm trung bình Nữ thấp đi 2,5h, bấm "Tạo lại lịch" vẫn y nguyên).
+ */
+export const hasWorkingDay = (staff: Pick<StaffMember, 'schedule'>): boolean =>
+  staff.schedule.some(info => !!info?.shift && info.role !== 'OFF');
+
 export interface SbhGenderSummary {
   nam: number;
   nu: number;

@@ -18,7 +18,7 @@ import {
   PhanCaUiState,
   SbhGenderBoost
 } from '../types';
-import { isSbhBalancedStaff, withinGenderSbhSpread } from '../utils/sbhGender';
+import { hasWorkingDay, isSbhBalancedStaff, withinGenderSbhSpread } from '../utils/sbhGender';
 import { loadPhanCaScope } from './loadPhanCaScope';
 import { DEFAULT_SHIFT_DEFINITIONS, getDefaultMonthYear, DEFAULT_RULES, ZERO_REQUIREMENTS } from '../constants';
 
@@ -263,7 +263,7 @@ export function usePhanCaData() {
           const totalNamInTargets = nams.filter(s => departmentPatterns[s.department]?.length > 0).length;
           // "Chênh SBH" = cao nhất − thấp nhất TRONG CÙNG GIỚI (2026-12-01, chủ dự án định nghĩa; chênh giữa 2 giới hiện ở ô Ưu tiên SBH).
           // Trước đây khi không ưu tiên giới thì lấy chênh của CẢ nhóm — trộn chênh Nam/Nữ vào nên luôn đỏ dù trong từng giới đã đều.
-          const sbhStaff = staffList.filter(isSbhBalancedStaff);
+          const sbhStaff = staffList.filter(s => isSbhBalancedStaff(s) && hasWorkingDay(s));
           const sbhDiff = sbhStaff.length > 1 ? withinGenderSbhSpread(sbhStaff, includeTnInSbh) : 0;
           const newTargets: ScheduleTargets = {
               kho: totalStaffForTargets > 0 ? Math.ceil(totalKhoShifts / totalStaffForTargets) : 1,

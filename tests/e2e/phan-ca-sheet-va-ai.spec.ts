@@ -83,12 +83,12 @@ test('gợi ý ca xoay bằng AI: gửi yêu cầu cho đúng bộ phận, hiệ
     await page.getByRole('button', { name: 'Ca Xoay' }).click();
     const mau = page.getByRole('dialog', { name: /Quản Lý Mẫu Ca Xoay/i });
     await expect(mau).toBeVisible();
-    await mau.getByRole('button', { name: 'Gợi ý AI' }).click();
+    await mau.getByRole('button', { name: 'Gợi ý ca xoay' }).click();
     const ai = page.getByRole('dialog', { name: /Gợi Ý Ca Xoay cho/i });
     await expect(ai).toBeVisible();
-    // Mở là đã có mẫu tính toán + bảng Dự kiến; "Hỏi AI" thay bằng mẫu AI (đã kiểm hợp lệ) và đánh giá cùng cách.
+    // Mở là đã có mẫu tính toán + bảng Dự kiến (đường chính, không cần AI); "Hỏi thêm AI" thay bằng mẫu AI (đã kiểm hợp lệ), đánh giá cùng cách.
     await expect(ai.getByTestId('du-kien-ca-xoay')).toBeVisible();
-    await ai.getByRole('button', { name: 'Hỏi AI' }).click();
+    await ai.getByRole('button', { name: 'Hỏi thêm AI' }).click();
     await expect(ai.getByRole('heading', { name: 'Kết quả từ AI' })).toBeVisible({ timeout: 15_000 });
     expect(prompt).toContain('ca_xoay');
     expect(prompt.toUpperCase()).toContain('ALL IN ONE'); // đúng bộ phận đang chọn
@@ -111,18 +111,25 @@ test('gợi ý AI: Gemini hết tiền trả trước (402) → báo rõ cách x
     await vaoPhanCaCoNhanVien(page, loi);
     await page.getByRole('button', { name: 'Ca Xoay' }).click();
     const mau = page.getByRole('dialog', { name: /Quản Lý Mẫu Ca Xoay/i });
-    await mau.getByRole('button', { name: 'Gợi ý AI' }).click();
+    await mau.getByRole('button', { name: 'Gợi ý ca xoay' }).click();
     const ai = page.getByRole('dialog', { name: /Gợi Ý Ca Xoay cho/i });
     await expect(ai.getByTestId('du-kien-ca-xoay')).toBeVisible();
-    await ai.getByRole('button', { name: 'Hỏi AI' }).click();
+    await ai.getByRole('button', { name: 'Hỏi thêm AI' }).click();
     await expect(ai).toContainText('HẾT TIỀN', { timeout: 15_000 });
     await expect(ai).toContainText('ai.studio');
     await expect(ai).not.toContainText('prepayment'); // không còn chuỗi JSON tiếng Anh
     // Bản cũ xoá phương án tính toán ngay khi bấm "Hỏi AI" → AI lỗi là trắng tay. Nay vẫn còn bảng Dự kiến + Áp Dụng dùng được.
+    // Hết tiền → nút "Hỏi thêm AI" tự ẩn (24 giờ), thay bằng dòng báo — kể cả khi đóng rồi mở lại hộp gợi ý.
+    await expect(ai.getByRole('button', { name: 'Hỏi thêm AI' })).toHaveCount(0);
+    await expect(ai.getByTestId('ai-tam-dung')).toContainText('AI tạm dừng');
     await expect(ai.getByTestId('du-kien-ca-xoay')).toBeVisible();
     await expect(ai.getByRole('heading', { name: 'Kết quả gợi ý' })).toBeVisible();
     await expect(ai.getByRole('button', { name: 'Áp Dụng' })).toBeEnabled();
     await ai.getByRole('button', { name: 'Áp Dụng' }).click();
     await expect(ai).toBeHidden();
+    await mau.getByRole('button', { name: 'Gợi ý ca xoay' }).click();
+    await expect(ai.getByTestId('du-kien-ca-xoay')).toBeVisible();
+    await expect(ai.getByRole('button', { name: 'Hỏi thêm AI' })).toHaveCount(0);
+    await expect(ai.getByTestId('ai-tam-dung')).toBeVisible();
     expect(loi).toEqual([]);
 });
