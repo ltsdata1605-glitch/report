@@ -5,7 +5,8 @@ import { balanceRoleAssignments } from '../../features/phan-ca/utils/roleBalance
 import { countScheduledBySlot, resolveDepartmentRequirement } from '../../features/phan-ca/utils/requirements';
 import { findKhoCompositionIssues } from '../../features/phan-ca/utils/khoComposition';
 import { busyAllowsCode } from '../../features/phan-ca/services/scheduleService';
-import { estimateSbhGenderBounds } from '../../features/phan-ca/utils/sbhGender';
+import { estimateSbhGenderBounds, hasWorkingDay, summarizeSbhByGender } from '../../features/phan-ca/utils/sbhGender';
+import { describeRoleHours, describeSbhBound } from '../../features/phan-ca/components/SbhGenderBanner';
 import type { BusySchedule, SbhGenderBoost, SchedulingRules, StaffInitialData, StaffMember } from '../../features/phan-ca/types';
 
 /**
@@ -170,4 +171,43 @@ describe('Phân Ca — cân bằng vai trò GH/Kho/TN và giờ SBH', () => {
     autoRefineSchedule(staffList, config, targets, {}, rules);
     expect(performance.now() - t).toBeLessThan(8000);
   }, 60_000);
+
+  // Rà soát 02/12: bộ cân từng đổi cơ cấu Kho T2/T5 lấy bớt vi phạm khoảng cách khi một giới rất ít người (bản cũ 0 → 0).
+  it.each([
+    { nam: 6, nu: 25, composition: '2Nam' as const },
+    { nam: 20, nu: 4, composition: '1Nam1Nu' as const },
+    { nam: 4, nu: 27, composition: '1Nam1Nu' as const },
+  ])('cơ cấu Kho T2/T5 "$composition" ($nam Nam/$nu Nữ) không bị làm sai thêm; ràng buộc tuyệt đối không tăng', ({ nam, nu, composition }) => {
+    const rules = { ...RULES, khoMonThuComposition: composition };
+    const config = { ...CONFIG, includeTn: false, autoAddWeekendShifts: true, sbhGenderBoost: NAM_BANG_NU };
+    const { staffList, targets } = createFullSchedule({
+      config, nams: mk(nam, 'N'), nus: mk(nu, 'U'), rules, departmentPatterns: { [AIO]: USER_PATTERN },
+      busySchedule: {}, previousMonthStats: {}, requirementForDepartment: d => resolveDepartmentRequirement(d, {}, REQ),
+    });
+    const issuesBefore = findKhoCompositionIssues(staffList, config, rules).length;
+    const refined = autoRefineSchedule(staffList, config, targets, {}, rules);
+    expect(findKhoCompositionIssues(refined, config, rules).length).toBeLessThanOrEqual(issuesBefore);
+    const direct = balanceRoleAssignments(structuredClone(staffList), { ...CONFIG, includeTn: false, targetGap: 0, rules });
+    expect(direct.after.hardViolations).toBeLessThanOrEqual(direct.before.hardViolations);
+    expect(direct.after.violations).toBeLessThanOrEqual(direct.before.violations);
+  }, 60_000);
+
+  it('người nghỉ cả tháng không tính vào trung bình: "Nam = Nữ" vẫn đạt', () => {
+    const busy: BusySchedule = { 'U100 - NV': Object.fromEntries(Array.from({ length: 31 }, (_, i) => [i + 1, 'off' as const])) };
+    const { refined } = build({ nam: 16, nu: 15, includeTn: false, boost: NAM_BANG_NU, busy });
+    expect(refined.filter(s => !hasWorkingDay(s)).map(s => s.name)).toEqual(['U100 - NV']);
+    const summary = summarizeSbhByGender(refined.filter(hasWorkingDay), false)!;
+    expect(summary.nu).toBe(14);
+    expect(Math.abs(summary.gap)).toBeLessThanOrEqual(1.5); // ngưỡng "Đạt" của giao diện (SBH_GAP_TOLERANCE)
+  }, 60_000);
+
+  it('câu chữ dải cảnh báo: giới hạn nói đúng chiều; số giờ ca lấy từ quy tắc thật', () => {
+    expect(describeSbhBound(7, true)).toBe('Nữ cao hơn Nam tối đa 7h');
+    expect(describeSbhBound(-6, true)).toBe('Nam vẫn cao hơn Nữ ít nhất 6h');
+    expect(describeSbhBound(-10, false)).toBe('Nam cao hơn Nữ tối đa 10h');
+    expect(describeSbhBound(2, false)).toBe('Nữ vẫn cao hơn Nam ít nhất 2h');
+    expect(describeRoleHours(RULES, false)).toBe('Kho 6,5–7h, Giao hàng 9h');
+    expect(describeRoleHours({ ...RULES, gh: { '2345': 1 }, kho: { '12': 2 } }, true)).toBe('Kho 4h, Giao hàng 12h, Thu ngân 6,5h');
+  });
 });
+

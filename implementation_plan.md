@@ -9785,3 +9785,15 @@ Nữ; (3) theo đúng Quy tắc GH/Kho/TN người dùng sửa; (4) chênh SBH t
 | Đều từng người | có | 4,6h | 2,9h / 0,7h |
 Mọi lịch: số ngày GH/Kho/TN trong từng giới lệch ≤ 1, 0 vi phạm ràng buộc, 0 lỗi cơ cấu Kho T2/T5, ≤ 0,7 s/lịch.
 Bản cũ cùng kịch bản (16/15, không ưu tiên): Nữ − Nam −4,0h, Nam chênh 5h, Kho Nam 2–4, TN Nữ 0–4.
+
+### Rà soát độc lập (02/12, 3 người rà + 1 người kiểm chứng đối kháng) — 11 phát hiện được xác nhận, đã sửa
+- **Lỗi**: bộ cân đổi cơ cấu Kho T2/T5 để bớt vi phạm khoảng cách (6 Nam/25 Nữ "2 Nam" ra 3 ngày sai; bản cũ 0) → tách bậc: ràng
+  buộc TUYỆT ĐỐI (vai trò sau ngày GH, Nam GH cuối tuần + Kho cuối tuần, cơ cấu Kho T2/T5 đếm như findKhoCompositionIssues) trên bậc
+  khoảng cách; không bao giờ đổi qua lại giữa hai bậc.
+- **Lỗi**: người nghỉ cả tháng bị giao diện tính vào trung bình (bộ cân thì không) → "Nam = Nữ" báo chưa đạt mãi → một tiêu chí chung
+  `hasWorkingDay` (sbhGender.ts) cho giao diện, ô Chênh SBH và bộ cân.
+- Nhỏ: lời khuyên ngược chiều khi giới được ưu tiên đã vượt mục tiêu; "tối đa"/"ít nhất" sai nghĩa; số giờ ca viết cứng; hứa "≤ 3h"
+  vô điều kiện và mời "Đều từng người" cả khi đang ưu tiên giới; 429 bị báo "hết tiền" (bắt chữ "billing"); 503/mất mạng hiện JSON;
+  AI trả mẫu sai không nói rõ; AI lỗi đè phương án vừa tính lại; tất định phụ thuộc đồng hồ (nay theo số vòng lặp, 60–80 NV ~1,4 s,
+  2 lần chạy giống hệt); 1 câu kiểm e2e luôn đúng.
+- "Gợi ý AI" → "Gợi ý ca xoay" (chủ dự án chọn thuật toán làm đường chính); "Hỏi thêm AI" là tuỳ chọn, tự ẩn 24 giờ khi hết tiền.

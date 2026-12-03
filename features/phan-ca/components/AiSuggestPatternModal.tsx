@@ -78,8 +78,8 @@ const AiSuggestPatternModal: React.FC<AiSuggestPatternModalProps> = ({ onClose, 
     const [aiTamDung, setAiTamDung] = useState(aiDangTamDung);
     // Mẫu đang hiện — đọc SAU khi chờ AI (closure của handleGenerate giữ giá trị lúc bấm).
     const suggestionRef = useRef<string[] | null>(null);
-    suggestionRef.current = suggestion;
     const [suggestion, setSuggestion] = useState<string[] | null>(null);
+    suggestionRef.current = suggestion;
     const [source, setSource] = useState<'quick' | 'ai' | null>(null);
     const [optimized, setOptimized] = useState<PatternSuggestion | null>(null);
     const [feasibilityWarnings, setFeasibilityWarnings] = useState<string[]>([]);

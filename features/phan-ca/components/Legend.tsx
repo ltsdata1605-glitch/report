@@ -105,7 +105,7 @@ const Legend: React.FC<LegendProps> = ({
 
                         {/* SBH Diff indicator */}
                         {targets.sbhDiff !== undefined && (
-                            <div className={`flex items-center gap-2 h-9 px-4 border text-sm transition-colors ${
+                            <div data-testid="phanca-chenh-sbh" data-value={targets.sbhDiff} className={`flex items-center gap-2 h-9 px-4 border text-sm transition-colors ${
                                 targets.sbhDiff <= 3 
                                 ? 'bg-slate-50 border-slate-200 text-slate-600' 
                                 : 'bg-rose-50 border-rose-200 text-rose-700'

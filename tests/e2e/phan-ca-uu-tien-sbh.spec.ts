@@ -146,6 +146,7 @@ test('Phân Ca: mặc định "Nam = Nữ" + số ngày GH/Kho/TN đều trong t
     await chup(page, '3-nam-bang-nu');
 
     // 3) Đạt Nam = Nữ nhưng trong giới còn chênh > 3h (giờ SBH là nguyên ca) → dải giải thích + nút "Đều từng người".
+    expect(Number(await page.getByTestId('phanca-chenh-sbh').getAttribute('data-value'))).toBeGreaterThan(3);
     const chenhGioi = page.getByTestId('phanca-sbh-chenh-trong-gioi');
     await expect(chenhGioi).toContainText('Đã đạt “Nam = Nữ”');
     await expect(chenhGioi).toContainText('nguyên ca');
@@ -153,15 +154,13 @@ test('Phân Ca: mặc định "Nam = Nữ" + số ngày GH/Kho/TN đều trong t
     await chup(page, '4-dai-chenh-trong-gioi');
     await chenhGioi.getByRole('button', { name: /Đều từng người/ }).click();
 
-    // 4) "Đều từng người": lịch xếp lại, mọi người trong cùng giới chênh ≤ 3h, số ngày vẫn đều, ô trung bình chỉ báo (không Đạt/Chưa đạt).
+    // 4) "Đều từng người": lịch xếp lại → "Chênh SBH" (số CHÍNH XÁC, không làm tròn) trong cùng giới ≤ 3h — trước đó ~8h, nên giá trị
+    //    này chỉ đạt khi lịch thật sự được xếp lại; số ngày vẫn đều; ô trung bình chỉ báo (không Đạt/Chưa đạt).
     await expect(uuTien).toHaveValue('Deu');
-    await expect(chenhGioi).toHaveCount(0, { timeout: 20_000 });
+    await expect.poll(async () => Number(await page.getByTestId('phanca-chenh-sbh').getAttribute('data-value')), { timeout: 20_000 })
+        .toBeLessThanOrEqual(3);
+    await expect(chenhGioi).toHaveCount(0);
     await expect(thucTe).toContainText(/TB: (Nam = Nữ|N(ữ|am) hơn [\d,]+h)/);
-    await expect.poll(async () => {
-        const r = await docSoNgay(page);
-        const n = r.filter(x => x.ma.startsWith('1')), u = r.filter(x => x.ma.startsWith('2'));
-        return n.length > 0 && u.length > 0 ? Math.max(chenh(n.map(x => x.sbh)), chenh(u.map(x => x.sbh))) : 99;
-    }, { timeout: 20_000 }).toBeLessThanOrEqual(3);
     const sau = await docSoNgay(page);
     expect(chenh(sau.filter(r => r.ma.startsWith('1')).map(r => r.kh))).toBeLessThanOrEqual(1);
     expect(chenh(sau.filter(r => r.ma.startsWith('2')).map(r => r.kh))).toBeLessThanOrEqual(1);

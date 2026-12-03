@@ -50,4 +50,18 @@ describe('Phân Ca — lỗi gọi AI', () => {
     const until = Number(localStorage.getItem('phanca:ai-tam-dung-den'));
     expect(until - Date.now()).toBeGreaterThan(23 * 3600_000);
   });
+
+  it('429 hạn mức (chữ chuẩn của Google có cả "billing") KHÔNG bị báo nhầm là hết tiền; 503 quá tải; mất mạng', () => {
+    const e429 = loiFirebase('functions/internal', 'Lỗi xử lý AI: {"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details.","status":"RESOURCE_EXHAUSTED"}}');
+    expect(phanLoaiLoiGoiAi(e429)).toBe('qua-han-muc');
+    const e503 = loiFirebase('functions/internal', 'Lỗi xử lý AI: {"error":{"code":503,"message":"The model is overloaded. Please try again later.","status":"UNAVAILABLE"}}');
+    expect(phanLoaiLoiGoiAi(e503)).toBe('qua-tai');
+    expect(moTaLoiGoiAi(e503)).toContain('quá tải');
+    expect(phanLoaiLoiGoiAi(loiFirebase('functions/internal', 'internal'))).toBe('mat-mang');
+    expect(phanLoaiLoiGoiAi(loiFirebase('functions/internal', 'Lỗi xử lý AI: {"error":{"code":400,"message":"Bad prompt"}}'))).toBe('khac');
+    // Lỗi lạ: chỉ hiện câu "message" bên trong, không hiện cả khối JSON tiếng Anh.
+    expect(moTaLoiGoiAi(loiFirebase('functions/internal', 'Lỗi xử lý AI: {"error":{"code":400,"message":"Bad prompt"}}'))).toContain('Không hỏi được AI: Bad prompt.');
+    expect(phanLoaiLoiGoiAi(new Error('Please retry in 2.402190371s.'))).not.toBe('het-tien');
+  });
 });
+
