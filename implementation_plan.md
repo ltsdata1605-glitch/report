@@ -9840,3 +9840,22 @@ TN ~1, GH ~3, CHÊNH SBH 7h / ≤3h, Ưu tiên Nữ +5h "Chưa đạt").
 - **Sự cố gom commit lần 2**: phiên Bot LINE commit `8e4d00c` (09:54) gom luôn bản sửa `scheduleUtils.ts` + kế hoạch đợt 6 đang
   làm dở và triển khai lúc 09:55 (gh-pages 9ed557a) TRƯỚC khi kiểm xong. Kiểm bù ở trên: bản đó đúng; trang thật trùng từng byte bản
   build từ HEAD (index-CvSLBGMS.js, sw 73ed0a1bb4e0). Hai phiên cùng một thư mục làm việc là nguồn gốc — xem đợt 5 (978f69f).
+
+## Đợt 7 — Thanh Mục tiêu theo GIỚI + báo rõ khi "Chênh SBH ≤ 3h" không thể đạt (2026-12-04, chủ dự án "Muốn")
+
+Hiện trạng (đo): thanh Mục tiêu "KHO ~4 / TN ~1 / GH ~3" = trung bình chia đều mọi người (ceil), KHÔNG theo quy tắc giới (TN chỉ Nữ
+mà ghi ~1 thay vì ~2; Nữ +5h cần Kho Nữ 5–6 / Nam 2–3). Bộ xếp không dùng các số này (trừ ngưỡng ép trong balanceSpecificRole — GIỮ
+NGUYÊN). Bảng từng NV tô đỏ theo các số đó → Nam nào cũng đỏ cột TN. Ô "Chênh SBH" chỉ đỏ "≤3h", không nói được là KHÔNG THỂ.
+
+### Thiết kế
+1. `utils/roleTargets.ts` (hàm thuần): số ngày mỗi vai trò cho TỪNG GIỚI — vai trò chỉ một giới: tổng ca / số người giới đó; vai
+   trò "Không yêu cầu" có tính SBH: phần cố định (cơ cấu Kho T2/T5) + phần linh hoạt chia theo mô hình chênh mục tiêu (Nữ − Nam = mức
+   Ưu tiên; "Đều từng người"/"Nam = Nữ" = 0; kẹp trong cận); "Không yêu cầu" không tính SBH: chia đều. Hiện "~lo–hi" (sàn–trần).
+2. `utils/sbhSpreadBound.ts` (hàm thuần): quy hoạch động theo SỐ CA mỗi người, gom mã ca theo số giờ, cơ cấu T2/T5 thành cận, bitset
+   cho chiều cuối → tập chênh Nữ − Nam đạt được khi mọi người cùng giới lệch ≤ 3h. Nới lỏng (bỏ mẫu ca/khoảng cách/bận) nên "KHÔNG
+   THỂ" là chắc chắn; chỉ kết luận khi người giữ vai trò đều thuộc nhóm cân SBH. Khớp bản đo tay (T12: không TN → chỉ Nam hơn 3,8–5,5h).
+3. Giao diện: KHO/TN/GH hiện theo giới ("KHO Nam ~2–3 · Nữ ~5–6"); ô Chênh SBH: > 3h mà không thể với ưu tiên đang chọn → ghi rõ
+   "không thể với <ưu tiên>" + dòng giải thích ≤ 3h chỉ đạt khi nào; bảng từng NV tô đỏ theo mục tiêu CỦA GIỚI người đó; dải
+   "Đã đạt … còn chênh" dùng kết quả chứng minh.
+4. Test: đơn vị (2 hàm thuần, đối chiếu số đo tay; tính "đúng đắn": lịch thật nào đạt ≤ 3h thì hàm không được nói không thể) + e2e
+   harness (thanh Mục tiêu 1366/390, không tràn) → rà soát độc lập → triển khai.
