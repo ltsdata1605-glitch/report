@@ -56,6 +56,8 @@ import { DEFAULT_DEPARTMENT_PATTERNS, rotateArray, ZERO_REQUIREMENTS } from './c
 import { resolveDepartmentRequirement, summarizeCoverage, patternSupplyPerSlot, TIME_SLOTS } from './utils/requirements';
 import { findKhoCompositionIssues } from './utils/khoComposition';
 import { estimateSbhGenderBounds, hasWorkingDay, isSbhBalancedStaff, SBH_GAP_TOLERANCE, summarizeSbhByGender, targetSbhGap } from './utils/sbhGender';
+import { computeRoleDayTargets } from './utils/roleTargets';
+import { useSbhSpreadVerdict } from './hooks/useSbhSpreadVerdict';
 import { suggestRotationPattern, roleCodeMinimums } from './utils/patternOptimizer';
 import { normalizePatternCode } from './utils/patternValidation';
 const App: React.FC = () => {
@@ -497,6 +499,24 @@ const App: React.FC = () => {
     const bounds = target === null ? null : estimateSbhGenderBounds({ rules, nam: summary.nam, nu: summary.nu, includeTn: includeTnInSbh, ...scheduleConfig });
     return { target, summary, bounds, reached: target === null ? null : Math.abs(summary.gap - target) <= SBH_GAP_TOLERANCE };
   }, [sbhGenderBoost, staffList, departmentFilter, includeTnInSbh, rules, scheduleConfig]);
+  // Mục tiêu số ngày Kho/TN/GH THEO GIỚI (2026-12-04): cùng mô hình bộ cân bằng nhắm tới — vai trò chỉ một giới, cơ cấu Kho T2/T5,
+  // mức "Ưu tiên SBH". Có lịch → đếm người cân SBH có ngày làm (cùng phạm vi ô "Chênh SBH"); chưa có → danh sách NV có mẫu ca.
+  const roleDayTargets = useMemo(() => {
+    let nam: number;
+    let nu: number;
+    if (staffList.length > 0) {
+      const staff = staffList.filter(s => isSbhBalancedStaff(s) && hasWorkingDay(s));
+      nam = staff.filter(s => s.gender === 'Nam').length;
+      nu = staff.length - nam;
+    } else {
+      const eligible = (s: StaffInitialData) => isSbhBalancedStaff(s) && (departmentPatterns[s.department]?.length ?? 0) > 0;
+      nam = nams.filter(eligible).length;
+      nu = nus.filter(eligible).length;
+    }
+    return computeRoleDayTargets({ rules, nam, nu, includeTn: includeTnInSbh, ...scheduleConfig, targetGap: targetSbhGap(sbhGenderBoost) });
+  }, [staffList, nams, nus, departmentPatterns, rules, includeTnInSbh, scheduleConfig, sbhGenderBoost]);
+  // Ô "Chênh SBH" đỏ vì KHÔNG THỂ ≤ 3h cùng ưu tiên đang chọn (chứng minh theo số ca) hay vì lịch chưa khéo.
+  const spreadVerdict = useSbhSpreadVerdict({ staffList, rules, includeTn: includeTnInSbh, config: scheduleConfig, boost: sbhGenderBoost, spread: targets?.sbhDiff });
   const handleEditRule = useCallback((k: 'kho' | 'tn' | 'gh') => {
     setEditingRuleKey(k);
     setEditRulesModalOpen(true);
@@ -712,6 +732,8 @@ const App: React.FC = () => {
                    sbhGenderBoost={sbhGenderBoost}
                    onSbhGenderBoostChange={handleSbhGenderBoostChange}
                    sbhGenderGap={sbhGenderStatus ? { gap: sbhGenderStatus.summary.gap, reached: sbhGenderStatus.reached } : null}
+                   roleTargets={roleDayTargets}
+                   spreadVerdict={spreadVerdict}
                  />
               </div>
             )}
@@ -766,7 +788,7 @@ const App: React.FC = () => {
                  </Banner>
                )}
                <SbhGenderBanner
-                 status={sbhGenderStatus} boost={sbhGenderBoost} includeTn={includeTnInSbh} rules={rules}
+                 status={sbhGenderStatus} boost={sbhGenderBoost} includeTn={includeTnInSbh} rules={rules} spreadVerdict={spreadVerdict}
                  onEditRule={handleEditRule} onRegenerate={handleGenerateClick} onBoostChange={handleSbhGenderBoostChange}
                />
             </div>
@@ -791,7 +813,7 @@ const App: React.FC = () => {
                    <VerticalIndividualSchedule 
                       staff={listForTable[0]} 
                       config={scheduleConfig} 
-                      targets={targets} 
+                      roleTargets={roleDayTargets} 
                       includeTnInSbh={includeTnInSbh} 
                    />
                 ) : (

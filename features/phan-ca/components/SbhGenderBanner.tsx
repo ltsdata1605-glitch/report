@@ -3,6 +3,8 @@ import { Banner } from '../../../components/shared/ui/Banner';
 import type { SchedulingRules, SbhGenderBoost } from '../types';
 import { HOURS_CONFIG } from '../constants';
 import { SBH_GAP_TOLERANCE, type SbhGenderBounds, type SbhGenderSummary } from '../utils/sbhGender';
+import type { GapInterval } from '../utils/sbhSpreadBound';
+import type { SbhSpreadVerdict } from '../hooks/useSbhSpreadVerdict';
 
 export interface SbhGenderStatus {
   /** Chênh Nữ − Nam mục tiêu; null = "Đều từng người" (không đặt mục tiêu giữa hai giới). */
@@ -20,6 +22,8 @@ interface Props {
   onEditRule: (ruleKey: 'kho' | 'tn' | 'gh') => void;
   onRegenerate: () => void;
   onBoostChange: (boost: SbhGenderBoost) => void;
+  /** "≤ 3h" không thể với ưu tiên đang chọn (chứng minh theo số ca — hooks/useSbhSpreadVerdict.ts). */
+  spreadVerdict?: SbhSpreadVerdict | null;
 }
 
 /** Mục tiêu chênh SBH trong cùng giới (giống ô "Chênh SBH ≤ 3h"). */
@@ -54,6 +58,19 @@ export const describeRoleHours = (rules: SchedulingRules, includeTn: boolean): s
 /** Tên ưu tiên đang chọn, như trên ô chọn. */
 export const describeSbhBoost = (boost: SbhGenderBoost) =>
   boost.gender ? `${boost.gender === 'Nu' ? 'Nữ' : 'Nam'} cao hơn ${fmt(boost.hours)}h` : boost.individual ? 'Đều từng người' : 'Nam = Nữ';
+/** Tên ngắn cho ô "Chênh SBH" (chỗ hẹp): "Nữ +5h", "Nam = Nữ", "Đều từng người". */
+export const describeSbhBoostShort = (boost: SbhGenderBoost) =>
+  boost.gender ? `${boost.gender === 'Nu' ? 'Nữ' : 'Nam'} +${fmt(boost.hours)}h` : boost.individual ? 'Đều từng người' : 'Nam = Nữ';
+/** Một khoảng Nữ − Nam thành câu: [−5,49; −3,81] → "Nam cao hơn Nữ 3,8–5,5h". */
+export const describeGapInterval = ({ lo, hi }: GapInterval) => {
+  const span = (a: number, b: number) => (Math.abs(a - b) < 0.05 ? `${fmt(a)}h` : `${fmt(a)}–${fmt(b)}h`);
+  if (hi < 0) return `Nam cao hơn Nữ ${span(-hi, -lo)}`;
+  if (lo > 0) return `Nữ cao hơn Nam ${span(lo, hi)}`;
+  return `chênh Nữ − Nam từ ${fmt(lo)}h đến ${fmt(hi)}h`;
+};
+/** Vế "≤ 3h chỉ có thể khi …" từ khoảng gần mục tiêu nhất mỗi phía; '' khi đang tính / không có khoảng nào. */
+export const describeSpreadOptions = (nearest: SbhSpreadVerdict['nearest'] | undefined) =>
+  nearest ? [nearest.below, nearest.above].filter((iv): iv is GapInterval => !!iv).map(describeGapInterval).join(' hoặc ') : '';
 
 /**
  * Dải báo "Ưu tiên SBH" (2026-12-01) — dưới bảng thống kê, cạnh dải đối chiếu Yêu cầu.
@@ -61,7 +78,7 @@ export const describeSbhBoost = (boost: SbhGenderBoost) =>
  *  • Chưa đạt mà có thể đạt (vd vừa bật "Tính TN vào SBH" — ô này không tự xếp lại lịch, hoặc đã sửa tay) → mời tạo lại lịch.
  *  • Đạt mục tiêu giữa hai giới nhưng TRONG cùng giới còn chênh > 3h → giải thích (giờ SBH là nguyên ca) + nút "Đều từng người".
  */
-const SbhGenderBanner: React.FC<Props> = ({ status, boost, includeTn, rules, onEditRule, onRegenerate, onBoostChange }) => {
+const SbhGenderBanner: React.FC<Props> = ({ status, boost, includeTn, rules, onEditRule, onRegenerate, onBoostChange, spreadVerdict }) => {
   if (!status || status.target === null) return null;
   const { target, summary, bounds } = status;
   const boostLabel = describeSbhBoost(boost);
@@ -71,6 +88,22 @@ const SbhGenderBanner: React.FC<Props> = ({ status, boost, includeTn, rules, onE
     if (spread <= SPREAD_TARGET + 0.05) return null;
     const worse = summary.rangeNam >= summary.rangeNu ? 'Nam' : 'Nữ';
     const namBangNu = !boost.gender;
+    if (spreadVerdict?.impossible) {
+      // Đã CHỨNG MINH không thể (2026-12-04) — nói thẳng, kèm mức chênh hai giới mà ≤ 3h còn có thể.
+      const options = describeSpreadOptions(spreadVerdict.nearest);
+      return (
+        <Banner
+          tone="info"
+          title={`Đã đạt “${boostLabel}” — chênh trong giới ${fmt(spread)}h: KHÔNG THỂ ≤ ${SPREAD_TARGET}h cùng ưu tiên này`}
+          className="mt-3"
+          maxLines={3}
+          action={namBangNu ? { label: 'Chọn “Đều từng người”', onClick: () => onBoostChange({ gender: null, hours: boost.hours || 5, individual: true }) } : undefined}
+          data-testid="phanca-sbh-chenh-trong-gioi"
+        >
+          {`Giờ SBH tính theo nguyên ca (${describeRoleHours(rules, includeTn)}). Đã xét mọi cách chia số ca cho từng người: với “${boostLabel}”, người cao nhất − thấp nhất trong cùng giới không thể ≤ ${SPREAD_TARGET}h, xếp kiểu gì cũng vậy.${options ? ` ≤ ${SPREAD_TARGET}h chỉ có thể khi ${options} — đổi ô Ưu tiên SBH nếu cần (vd “Đều từng người”).` : ''} Lịch hiện tại giữ số ngày từng vai trò đều trong mỗi giới (lệch tối đa 1 ngày); chênh lớn nhất ở ${worse} (trung bình Nam ${fmt(summary.avgNam)}h, Nữ ${fmt(summary.avgNu)}h).`}
+        </Banner>
+      );
+    }
     return (
       <Banner
         tone="info"

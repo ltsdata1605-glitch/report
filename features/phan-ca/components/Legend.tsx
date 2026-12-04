@@ -5,6 +5,9 @@ import { Button } from '../../../components/shared/ui/Button';
 import { Input } from '../../../components/shared/ui/Input';
 import { Select } from '../../../components/shared/ui/Select';
 import { Checkbox } from '../../../components/shared/ui/Checkbox';
+import { formatDayTarget, type RoleDayTarget, type RoleDayTargets } from '../utils/roleTargets';
+import type { SbhSpreadVerdict } from '../hooks/useSbhSpreadVerdict';
+import { describeSbhBoost, describeSbhBoostShort, describeSpreadOptions } from './SbhGenderBanner';
 
 interface LegendProps {
     targets: ScheduleTargets | null;
@@ -23,9 +26,34 @@ interface LegendProps {
      * không đặt mục tiêu giữa hai giới — chỉ hiện để biết). Cả ô null = chưa đo được (chưa có lịch / chỉ một giới).
      */
     sbhGenderGap?: { gap: number; reached: boolean | null } | null;
+    /**
+     * Mục tiêu số ngày Kho/TN/GH THEO GIỚI (utils/roleTargets.ts, 2026-12-04). Trước đây ô hiện trung bình chia đều mọi người
+     * ("TN ~1" dù TN chỉ Nữ, ~2/Nữ) — lịch đúng mục tiêu SBH lại trông như sai. null → hiện số cũ trong `targets`.
+     */
+    roleTargets?: RoleDayTargets | null;
+    /** "≤ 3h" KHÔNG THỂ đạt với ưu tiên đang chọn (chứng minh theo số ca) → ô Chênh SBH nói rõ thay vì chỉ đỏ. */
+    spreadVerdict?: SbhSpreadVerdict | null;
 }
 
 const fmtGap = (v: number) => (Math.round(v * 10) / 10).toLocaleString('vi-VN');
+
+/** Màu từng ô vai trò — chuỗi class viết đủ để Tailwind quét được. */
+const ROLE_TONES = {
+    kho: { chip: 'border-emerald-200 bg-emerald-50 hover:border-emerald-400 hover:bg-emerald-100', label: 'text-emerald-700', value: 'text-emerald-900', unit: 'text-emerald-600', sep: 'text-emerald-300', icon: 'group-hover:text-emerald-500' },
+    tn: { chip: 'border-sky-200 bg-sky-50 hover:border-sky-400 hover:bg-sky-100', label: 'text-sky-700', value: 'text-sky-900', unit: 'text-sky-600', sep: 'text-sky-300', icon: 'group-hover:text-sky-500' },
+    gh: { chip: 'border-amber-200 bg-amber-50 hover:border-amber-400 hover:bg-amber-100', label: 'text-amber-700', value: 'text-amber-900', unit: 'text-amber-600', sep: 'text-amber-300', icon: 'group-hover:text-amber-500' },
+} as const;
+const ROLE_NAMES = { kho: 'Kho', tn: 'Thu ngân', gh: 'Giao hàng' } as const;
+
+/** [nhãn giới | null, "~2–3"] cho một vai trò; không có mục tiêu theo giới → số cũ (chia đều). */
+const roleParts = (t: RoleDayTarget | undefined, fallback: number): [string | null, string][] => {
+    if (!t) return [[null, `~${fallback}`]];
+    if (t.all) return [[null, formatDayTarget(t.all)]];
+    const out: [string | null, string][] = [];
+    if (t.Nam) out.push(['Nam', formatDayTarget(t.Nam)]);
+    if (t.Nu) out.push(['Nữ', formatDayTarget(t.Nu)]);
+    return out.length > 0 ? out : [[null, '~0']];
+};
 
 const Legend: React.FC<LegendProps> = ({ 
     targets, 
@@ -40,7 +68,42 @@ const Legend: React.FC<LegendProps> = ({
     sbhGenderBoost = { gender: null, hours: 5 },
     onSbhGenderBoostChange,
     sbhGenderGap = null,
+    roleTargets = null,
+    spreadVerdict = null,
 }) => {
+    const roleChip = (key: 'kho' | 'tn' | 'gh', target: RoleDayTarget | undefined, fallback: number) => {
+        const tone = ROLE_TONES[key];
+        const parts = roleParts(target, fallback);
+        const byGender = parts.some(([g]) => g);
+        return (
+            <Button
+                variant="card"
+                size="none"
+                onClick={() => onEditRule(key)}
+                data-testid={`phanca-muc-tieu-${key}`}
+                title={`Số ngày ${ROLE_NAMES[key]} mỗi người${byGender ? ' theo giới' : ''} — tính từ quy tắc${sbhGenderBoost.gender || sbhGenderBoost.individual ? ` và Ưu tiên SBH “${describeSbhBoost(sbhGenderBoost)}”` : ''}. Bấm để sửa quy tắc ${ROLE_NAMES[key]}.`}
+                className={`group flex items-center gap-1.5 h-9 px-4 rounded-control border ${tone.chip}`}
+            >
+                <span className={`${tone.label} font-bold text-xs`}>{key.toUpperCase()}</span>
+                {parts.map(([gender, value], i) => (
+                    <React.Fragment key={gender ?? i}>
+                        {i > 0 && <span className={`${tone.sep} font-bold`} aria-hidden="true">·</span>}
+                        {gender && <span className={`${tone.label} text-xs font-semibold`}>{gender}</span>}
+                        <span className={`font-extrabold ${tone.value} text-base whitespace-nowrap`}>{value}</span>
+                    </React.Fragment>
+                ))}
+                <span className={`${tone.unit} text-xs font-semibold`}>ngày</span>
+                <AppIcon name="edit" size="xs" className={`text-slate-300 ${tone.icon} transition-colors`} />
+            </Button>
+        );
+    };
+    const spread = targets?.sbhDiff;
+    const spreadOk = spread !== undefined && spread <= 3;
+    const spreadImpossible = spread !== undefined && !spreadOk && !!spreadVerdict?.impossible;
+    const spreadOptions = spreadImpossible ? describeSpreadOptions(spreadVerdict?.nearest) : '';
+    const spreadTitle = spreadImpossible
+        ? `Người cao nhất − thấp nhất trong cùng giới. Giờ SBH tính theo nguyên ca nên với “${describeSbhBoost(sbhGenderBoost)}” không thể ≤ 3h, xếp kiểu gì cũng vậy (đã xét mọi cách chia số ca).${spreadOptions ? ` ≤ 3h chỉ có thể khi ${spreadOptions}.` : ''}`
+        : 'Người cao nhất − thấp nhất trong cùng giới';
     return (
         <div className="mt-4">
             {targets && (
@@ -61,59 +124,35 @@ const Legend: React.FC<LegendProps> = ({
                             Mục tiêu
                         </span>
 
-                        {/* KHO button */}
-                        <Button
-                            variant="card"
-                            size="none"
-                            onClick={() => onEditRule('kho')}
-                            className="group flex items-center gap-1.5 h-9 px-4 rounded-control border border-emerald-200 bg-emerald-50 hover:border-emerald-400 hover:bg-emerald-100"
-                        >
-                            <span className="text-emerald-700 font-bold text-xs">KHO</span>
-                            <span className="font-extrabold text-emerald-900 text-base">~{targets.kho}</span>
-                            <span className="text-emerald-600 text-xs font-semibold">ngày</span>
-                            <AppIcon name="edit" size="xs" className="text-slate-300 group-hover:text-emerald-500 transition-colors" />
-                        </Button>
-
-                        {/* TN button */}
-                        <Button
-                            variant="card"
-                            size="none"
-                            onClick={() => onEditRule('tn')}
-                            className="group flex items-center gap-1.5 h-9 px-4 rounded-control border border-sky-200 bg-sky-50 hover:border-sky-400 hover:bg-sky-100"
-                        >
-                            <span className="text-sky-700 font-bold text-xs">TN</span>
-                            <span className="font-extrabold text-sky-900 text-base">~{targets.tn}</span>
-                            <span className="text-sky-600 text-xs font-semibold">ngày</span>
-                            <AppIcon name="edit" size="xs" className="text-slate-300 group-hover:text-sky-500 transition-colors" />
-                        </Button>
-
-                        {/* GH button */}
-                        <Button
-                            variant="card"
-                            size="none"
-                            onClick={() => onEditRule('gh')}
-                            className="group flex items-center gap-1.5 h-9 px-4 rounded-control border border-amber-200 bg-amber-50 hover:border-amber-400 hover:bg-amber-100"
-                        >
-                            <span className="text-amber-700 font-bold text-xs">GH</span>
-                            <span className="font-extrabold text-amber-900 text-base">~{targets.gh}</span>
-                            <span className="text-amber-600 text-xs font-semibold">ngày</span>
-                            <AppIcon name="edit" size="xs" className="text-slate-300 group-hover:text-amber-500 transition-colors" />
-                        </Button>
+                        {/* KHO / TN / GH — mục tiêu số ngày theo giới */}
+                        {roleChip('kho', roleTargets?.Kho, targets.kho)}
+                        {roleChip('tn', roleTargets?.TN, targets.tn)}
+                        {roleChip('gh', roleTargets?.GH, targets.gh)}
 
                         {/* Separator */}
                         <div className="w-px h-6 bg-slate-200"></div>
 
-                        {/* SBH Diff indicator */}
-                        {targets.sbhDiff !== undefined && (
-                            <div data-testid="phanca-chenh-sbh" data-value={targets.sbhDiff} className={`flex items-center gap-2 h-9 px-4 border text-sm transition-colors ${
-                                targets.sbhDiff <= 3 
-                                ? 'bg-slate-50 border-slate-200 text-slate-600' 
-                                : 'bg-rose-50 border-rose-200 text-rose-700'
-                            }`}>
-                                <span className="font-semibold text-xs uppercase tracking-wider" title="Người cao nhất − thấp nhất trong cùng giới">Chênh SBH</span>
-                                <span className="font-extrabold text-base">{Math.round(targets.sbhDiff)}h</span>
-                                {targets.sbhDiff <= 3 ? (
+                        {/* Chênh SBH trong giới — mục tiêu ≤ 3h; không thể với ưu tiên đang chọn → nói rõ (amber), không chỉ đỏ */}
+                        {spread !== undefined && (
+                            <div
+                                data-testid="phanca-chenh-sbh"
+                                data-value={spread}
+                                data-khong-the={spreadImpossible ? 'true' : undefined}
+                                title={spreadTitle}
+                                className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 min-h-9 py-1 px-4 border text-sm transition-colors ${
+                                    spreadOk
+                                    ? 'bg-slate-50 border-slate-200 text-slate-600'
+                                    : spreadImpossible
+                                    ? 'bg-amber-50 border-amber-200 text-amber-800'
+                                    : 'bg-rose-50 border-rose-200 text-rose-700'
+                                }`}
+                            >
+                                <span className="font-semibold text-xs uppercase tracking-wider">Chênh SBH</span>
+                                <span className="font-extrabold text-base">{fmtGap(spread)}h</span>
+                                {spreadOk ? (
                                     <AppIcon name="success" size="md" className="text-emerald-500" />
+                                ) : spreadImpossible ? (
+                                    <span className="text-[11px] font-bold bg-amber-700 text-white px-1.5 py-px whitespace-nowrap">≤ 3h: không thể với “{describeSbhBoostShort(sbhGenderBoost)}”</span>
                                 ) : (
                                     <span className="text-[11px] font-bold bg-rose-600 text-white px-1.5 py-px uppercase">≤ 3h</span>
                                 )}

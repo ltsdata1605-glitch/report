@@ -1,16 +1,23 @@
 import React from 'react';
-import { StaffMember, ScheduleConfig, ScheduleTargets } from '../types';
+import { StaffMember, ScheduleConfig } from '../types';
 import { calculateSpecialHours, calculateNormalHours, calculateTotalHours } from '../utils/scheduleUtils';
+import { minDaysFor, type RoleDayTargets } from '../utils/roleTargets';
 
 interface VerticalIndividualScheduleProps {
   staff: StaffMember;
   config: ScheduleConfig;
-  targets: ScheduleTargets;
+  /** Mục tiêu số ngày theo GIỚI (utils/roleTargets.ts). Trước 2026-12-04 so với số chia đều mọi người → Nam nào cũng đỏ cột TN dù TN chỉ Nữ. */
+  roleTargets: RoleDayTargets | null;
   includeTnInSbh: boolean;
 }
 
-const VerticalIndividualSchedule: React.FC<VerticalIndividualScheduleProps> = ({ staff, config, targets, includeTnInSbh }) => {
+const VerticalIndividualSchedule: React.FC<VerticalIndividualScheduleProps> = ({ staff, config, roleTargets, includeTnInSbh }) => {
   const { year, month, startDay, duration } = config;
+  // Thấp hơn mức tối thiểu của giới mình mới tô đỏ; giới không làm vai trò đó thì không tô.
+  const below = (tag: keyof RoleDayTargets, count: number) => {
+    const min = minDaysFor(roleTargets?.[tag], staff.gender);
+    return min !== undefined && count < min;
+  };
 
   const specialHours = calculateSpecialHours(staff, includeTnInSbh);
   const normalHours = calculateNormalHours(staff);
@@ -45,7 +52,9 @@ const VerticalIndividualSchedule: React.FC<VerticalIndividualScheduleProps> = ({
         <tbody className="divide-y divide-slate-100 bg-white">
           <tr>
             <td className="py-3 px-2 border-r border-slate-300 text-center">
-              <span className={`text-[13px] font-bold ${targets.targetSpecialHours && Math.abs(specialHours - targets.targetSpecialHours) > 0.1 ? 'text-rose-600 bg-rose-50' : 'text-slate-700'}`}>
+              {/* Bản cũ tô đỏ khi lệch targetSpecialHours — trường đó không có trong bộ mục tiêu đang truyền vào nên chưa bao giờ hiện;
+                  chênh SBH đã có ô "Chênh SBH" + dải giải thích trên thanh Mục tiêu (2026-12-04). */}
+              <span className="text-[13px] font-bold text-slate-700">
                 {Math.round(specialHours)}
               </span>
             </td>
@@ -57,13 +66,13 @@ const VerticalIndividualSchedule: React.FC<VerticalIndividualScheduleProps> = ({
             </td>
             
             <td className="py-3 px-2 border-r border-slate-300 text-center">
-              <span className={`text-[13px] font-bold ${staff.gender === 'Nam' && targets.gh && stats.gh < targets.gh ? 'text-rose-600 bg-rose-50' : 'text-slate-700'}`}>{stats.gh}</span>
+              <span className={`text-[13px] font-bold ${below('GH', stats.gh) ? 'text-rose-600 bg-rose-50' : 'text-slate-700'}`}>{stats.gh}</span>
             </td>
             <td className="py-3 px-2 border-r border-slate-300 text-center">
-              <span className={`text-[13px] font-bold ${targets.kho && stats.kho < targets.kho ? 'text-rose-600 bg-rose-50' : 'text-slate-700'}`}>{stats.kho}</span>
+              <span className={`text-[13px] font-bold ${below('Kho', stats.kho) ? 'text-rose-600 bg-rose-50' : 'text-slate-700'}`}>{stats.kho}</span>
             </td>
             <td className="py-3 px-2 border-r-2 border-slate-400 text-center">
-              <span className={`text-[13px] font-bold ${targets.tn && stats.tn < targets.tn ? 'text-rose-600 bg-rose-50' : 'text-slate-700'}`}>{stats.tn}</span>
+              <span className={`text-[13px] font-bold ${below('TN', stats.tn) ? 'text-rose-600 bg-rose-50' : 'text-slate-700'}`}>{stats.tn}</span>
             </td>
             
             <td className="py-3 px-2 border-r border-slate-300 text-center">
