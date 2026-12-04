@@ -75,3 +75,85 @@ describe('Phân Ca — cận dưới "Chênh SBH trong giới" theo số ca', ()
       expect(gaps.some(g => Math.abs(g - s.gap) <= 0.011)).toBe(true);
     }, 60_000);
 });
+
+/**
+ * Đối chiếu với VÉT CẠN ngây thơ (cài đặt độc lập: liệt kê từng người, tập trạng thái dạng chuỗi) trên nhiều cấu hình nhỏ có hạt cố
+ * định — bắt lỗi dịch bit / gom nhóm / cận cơ cấu T2-T5 mà các ca lớn ở trên khó lộ ra.
+ */
+describe('Phân Ca — feasibleSbhGaps khớp vét cạn trên cấu hình nhỏ', () => {
+  const HOURS: Record<string, number> = { '1': 1, '2': 3, '3': 3, '4': 3, '5': 3, '6': 0.5 };
+  const hoursOf = (code: string) => code.split('').reduce((s, ch) => s + HOURS[ch], 0);
+  let seed = 20261204;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const pick = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
+  const CODES = ['123', '456', '234', '23', '45', '2345'];
+
+  /** Tập (Nữ − Nam) bằng vét cạn: mỗi người một vector số ca theo (vai trò, mã); tổng từng (vai trò, mã) = quy tắc × số ngày. */
+  const naive = (inp: SpreadBoundInput, spread: number): number[] => {
+    const { rules, nam, nu, includeTn, duration } = inp;
+    let monThu = 0;
+    for (let d = 1; d <= duration; d++) { const w = new Date(inp.year, inp.month - 1, inp.startDay + d - 1).getDay(); if (w === 1 || w === 4) monThu++; }
+    type Slot = { h: number; total: number; namMin: number; namMax: number };
+    const slots: Slot[] = [];
+    const add = (table: Record<string, number>, gender: 'Nam' | 'Nu' | 'All', isKho: boolean) => {
+      for (const [code, n] of Object.entries(table)) {
+        if (!(n > 0)) continue;
+        const total = n * duration;
+        let namMin = 0, namMax = total;
+        if (gender === 'Nam') namMin = total; else if (gender === 'Nu') namMax = 0;
+        else if (isKho && n === 2) { if (rules.khoMonThuComposition === '1Nam1Nu') { namMin = monThu; namMax = total - monThu; } else namMin = 2 * monThu; }
+        slots.push({ h: hoursOf(code), total, namMin, namMax });
+      }
+    };
+    add(rules.gh, rules.ghGender, false);
+    add(rules.kho, rules.khoGender, true);
+    if (includeTn) add(rules.tn, rules.tnGender, false);
+    // Một giới: tập vector tổng (theo slot) đạt được với `persons` người, mỗi người tổng giờ trong [lo, lo + spread].
+    const side = (persons: number, maxPer: number[], lo: number): Set<string> => {
+      const types: number[][] = [];
+      const rec = (i: number, cur: number[], h: number) => {
+        if (h > lo + spread + 1e-9) return;
+        if (i === slots.length) { if (h >= lo - 1e-9) types.push([...cur]); return; }
+        for (let c = 0; c <= maxPer[i]; c++) { cur.push(c); rec(i + 1, cur, h + c * slots[i].h); cur.pop(); }
+      };
+      rec(0, [], 0);
+      let states = new Set<string>([slots.map(() => 0).join(',')]);
+      for (let p = 0; p < persons; p++) {
+        const next = new Set<string>();
+        for (const st of states) { const v = st.split(',').map(Number); for (const t of types) { const w = v.map((x, i) => x + t[i]); if (w.every((x, i) => x <= maxPer[i])) next.add(w.join(',')); } }
+        states = next;
+      }
+      return states;
+    };
+    const namMax = slots.map(s => s.namMax), nuMax = slots.map(s => s.total - s.namMin);
+    const H = slots.reduce((s, x) => s + x.total * x.h, 0);
+    const out = new Set<number>();
+    const nuSets: Set<string>[] = [], namSets: Set<string>[] = [];
+    for (let lo = 0; lo <= H; lo += 0.5) { nuSets.push(side(nu, nuMax, lo)); namSets.push(side(nam, namMax, lo)); }
+    const nuAll = new Set(nuSets.flatMap(s => [...s]));
+    const namAll = new Set(namSets.flatMap(s => [...s]));
+    for (const key of nuAll) {
+      const f = key.split(',').map(Number);
+      const m = slots.map((s, i) => s.total - f[i]);
+      if (m.some((x, i) => x < slots[i].namMin || x > slots[i].namMax)) continue;
+      if (!namAll.has(m.join(','))) continue;
+      const hf = f.reduce((s, x, i) => s + x * slots[i].h, 0);
+      out.add(Math.round((hf / nu - (H - hf) / nam) * 100) / 100);
+    }
+    return [...out].sort((a, b) => a - b);
+  };
+
+  it.each(Array.from({ length: 25 }, (_, k) => k))('cấu hình ngẫu nhiên #%i', () => {
+    const table = (k: number) => Object.fromEntries(Array.from({ length: k }, () => [pick(CODES), pick([1, 1, 2])]));
+    const rules: SchedulingRules = {
+      gh: table(1), kho: table(pick([1, 2])), tn: table(1),
+      ghGender: pick(['Nam', 'Nu', 'All'] as const), khoGender: pick(['Nam', 'Nu', 'All'] as const), tnGender: pick(['Nam', 'Nu', 'All'] as const),
+      khoMonThuComposition: pick(['2Nam', '1Nam1Nu'] as const),
+    };
+    const inp: SpreadBoundInput = { rules, nam: 2 + Math.floor(rnd() * 2), nu: 2 + Math.floor(rnd() * 2), includeTn: rnd() < 0.5, year: 2026, month: 12, startDay: 1, duration: 3 + Math.floor(rnd() * 3) };
+    const spread = pick([2, 3, 4]);
+    const got = feasibleSbhGaps(inp, spread);
+    if (got === null) return; // dữ liệu lạ (cận mâu thuẫn) — hàm từ chối kết luận là đúng
+    expect(got).toEqual(naive(inp, spread));
+  }, 60_000);
+});

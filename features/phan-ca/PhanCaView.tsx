@@ -500,21 +500,23 @@ const App: React.FC = () => {
     return { target, summary, bounds, reached: target === null ? null : Math.abs(summary.gap - target) <= SBH_GAP_TOLERANCE };
   }, [sbhGenderBoost, staffList, departmentFilter, includeTnInSbh, rules, scheduleConfig]);
   // Mục tiêu số ngày Kho/TN/GH THEO GIỚI (2026-12-04): cùng mô hình bộ cân bằng nhắm tới — vai trò chỉ một giới, cơ cấu Kho T2/T5,
-  // mức "Ưu tiên SBH". Có lịch → đếm người cân SBH có ngày làm (cùng phạm vi ô "Chênh SBH"); chưa có → danh sách NV có mẫu ca.
+  // mức "Ưu tiên SBH". Quy tắc áp cho TỪNG bộ phận (nút "Tạo lịch" xếp riêng bộ phận đang xem) → đếm người trong bộ phận đang xem:
+  // có lịch → người cân SBH có ngày làm; chưa có lịch → danh sách NV có mẫu ca.
   const roleDayTargets = useMemo(() => {
+    const inDept = (s: { department: string }) => !departmentFilter || s.department === departmentFilter;
     let nam: number;
     let nu: number;
-    if (staffList.length > 0) {
-      const staff = staffList.filter(s => isSbhBalancedStaff(s) && hasWorkingDay(s));
-      nam = staff.filter(s => s.gender === 'Nam').length;
-      nu = staff.length - nam;
+    const deptSchedule = staffList.filter(s => inDept(s) && isSbhBalancedStaff(s) && hasWorkingDay(s));
+    if (deptSchedule.length > 0) {
+      nam = deptSchedule.filter(s => s.gender === 'Nam').length;
+      nu = deptSchedule.length - nam;
     } else {
-      const eligible = (s: StaffInitialData) => isSbhBalancedStaff(s) && (departmentPatterns[s.department]?.length ?? 0) > 0;
+      const eligible = (s: StaffInitialData) => inDept(s) && isSbhBalancedStaff(s) && (departmentPatterns[s.department]?.length ?? 0) > 0;
       nam = nams.filter(eligible).length;
       nu = nus.filter(eligible).length;
     }
     return computeRoleDayTargets({ rules, nam, nu, includeTn: includeTnInSbh, ...scheduleConfig, targetGap: targetSbhGap(sbhGenderBoost) });
-  }, [staffList, nams, nus, departmentPatterns, rules, includeTnInSbh, scheduleConfig, sbhGenderBoost]);
+  }, [staffList, nams, nus, departmentFilter, departmentPatterns, rules, includeTnInSbh, scheduleConfig, sbhGenderBoost]);
   // Ô "Chênh SBH" đỏ vì KHÔNG THỂ ≤ 3h cùng ưu tiên đang chọn (chứng minh theo số ca) hay vì lịch chưa khéo.
   const spreadVerdict = useSbhSpreadVerdict({ staffList, rules, includeTn: includeTnInSbh, config: scheduleConfig, boost: sbhGenderBoost, spread: targets?.sbhDiff });
   const handleEditRule = useCallback((k: 'kho' | 'tn' | 'gh') => {
