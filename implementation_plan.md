@@ -9797,3 +9797,33 @@ Bản cũ cùng kịch bản (16/15, không ưu tiên): Nữ − Nam −4,0h, Na
   AI trả mẫu sai không nói rõ; AI lỗi đè phương án vừa tính lại; tất định phụ thuộc đồng hồ (nay theo số vòng lặp, 60–80 NV ~1,4 s,
   2 lần chạy giống hệt); 1 câu kiểm e2e luôn đúng.
 - "Gợi ý AI" → "Gợi ý ca xoay" (chủ dự án chọn thuật toán làm đường chính); "Hỏi thêm AI" là tuỳ chọn, tự ẩn 24 giờ khi hết tiền.
+
+## Đợt 6 — Vai trò bị gán SAI MÃ CA + tạo lại lịch tháng 12 (2026-12-04)
+
+Yêu cầu chủ dự án: "Tạo lại lịch tháng 12 giúp tôi — KHI PHÂN CA LUÔN DỰA VÀO MỤC TIÊU ĐỂ PHÂN CA" (ảnh thanh Mục tiêu: KHO ~4,
+TN ~1, GH ~3, CHÊNH SBH 7h / ≤3h, Ưu tiên Nữ +5h "Chưa đạt").
+
+### Đã đo (dữ liệu thật Hùng Vương, chỉ đọc)
+- Dữ liệu: quy tắc GH còn mã "2345" do lỗi chuẩn hoá 30/11 → 2 GH/ngày. Đã xoá trên cloud 04/12 09:11 (chủ dự án "cho phép ghi");
+  thanh Mục tiêu nay GH ~3.
+- **Lỗi code**: `preventWeekendDoubleShift` (autoRefineSchedule — "mỗi người ≤ 1 ngày Kho/GH trong khối T6-T7-CN") chuyển vai trò
+  sang người khác CÙNG NGÀY mà không kiểm mã ca → GH 234 rơi vào người làm 456 / 45 / 235… Tạo lại T12 bằng code hiện tại: ngày 26
+  ra "2456 (GH)" (456 + tăng ca), người làm 2345 thì không có vai trò. Quét 576 lịch (2 bộ quy tắc × 2 mẫu ca × 12 tháng × 3 tỉ lệ
+  Nam/Nữ × TN × 2 chế độ): **392 lịch có ô vai trò sai mã (874 ô)**. Lịch thật đã lưu 7–10/2026 cũng có ("235 (GH)", "1235 (GH)",
+  "2456 (GH)", "245 (GH)", Kho "2345"…).
+- 7 chỗ chuyển vai trò còn lại đều đúng (đòi cùng mã ca, hoặc đổi nguyên ô 2 người).
+- **Mục tiêu xung đột (chứng minh)**: cận dưới theo SỐ CA mỗi người (bỏ qua mẫu ca/khoảng cách — lịch thật chỉ khó hơn), T12/2026,
+  15 Nam/16 Nữ, Kho 123×2 + 456×2, GH 234×1 chỉ Nam, TN 456×1 chỉ Nữ, T2/T5 "1 Nam + 1 Nữ":
+  - TN KHÔNG tính SBH: chênh trong giới ≤ 3h CHỈ khi Nam hơn Nữ 3,8–5,5h; ở Nữ +5h chênh thấp nhất có thể = 5h (thuật toán: 6,5h).
+  - TN CÓ tính SBH: ≤ 3h khi Nam hơn 3,8–6,5h HOẶC Nữ hơn 8–9,6h; ở Nữ +5h thấp nhất = 4h (thuật toán: 6h).
+  - Thanh Mục tiêu KHO/TN/GH là trung bình KHÔNG theo giới (chỉ hiển thị, bộ xếp không dùng): TN "~1" trong khi TN chỉ Nữ → mỗi Nữ ~2;
+    Nữ +5h cần Kho Nữ 5–6 / Nam 2–3 (Nam đã có ~18,6h GH).
+
+### Thiết kế (đợt này)
+1. `preventWeekendDoubleShift`: ưu tiên người nhận CÙNG MÃ CA (chỉ chuyển vai trò, không đổi giờ ai); không có thì ĐỔI NGUYÊN Ô 2
+   người (mã ca đi cùng vai trò → mỗi ngày vẫn đủ số người từng mã + từng khung giờ), kiểm lịch bận (`swapFitsBusy`).
+2. Test tính chất `tests/unit/phan-ca-vai-tro-dung-ma-ca.test.ts`: quét nhiều tháng/tỉ lệ/chế độ — mọi ô vai trò có mã gốc (bỏ phần
+   tăng ca T7-CN) thuộc bảng quy tắc của vai trò đó, mỗi ngày đủ đúng số người từng mã.
+3. Tạo lại lịch T12 bằng code đã sửa (y như nút "Tạo lịch", cùng dữ liệu ra cùng lịch), ghi cloud + mục Lịch sử (khôi phục 1 chạm).
+4. Báo chủ dự án: mục tiêu nào đạt, mục tiêu nào KHÔNG THỂ đạt cùng "Nữ +5h" và các lựa chọn (chưa đổi hành vi xếp theo Mục tiêu —
+   chờ chủ dự án chọn hướng).

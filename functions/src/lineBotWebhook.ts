@@ -15,6 +15,7 @@ import { getGroupFeatures, type GroupFeatures, type GroupFeatureKey } from './gr
 import { allocatePmhSequence, formatPmhLabel, couponKind } from './pmhSequence';
 import { enqueuePmhRelay } from './pmhRelay';
 import { PMH_SHEET_COUPON_ENABLED, isPmhSheetGroup, looksLikePmhSheetForm, handlePmhSheetCoupon, buildPmhSheetFlexMessage } from './pmhSheetCoupon';
+import { isBlockBelongToUser } from './pmhUserMatch';
 import { laIdDocHopLe } from './firestoreDocId';
 import { moTaLoiLine, laHetHanMuc } from './lineErrors';
 import { layHanMuc, uocTinhNotifyCuaBot } from './lineQuota';
@@ -1483,39 +1484,6 @@ function parsePmhBlocks(text: string): string[] {
 
         return hasValidCode || hasBotError;
     });
-}
-
-/**
- * Kiểm tra khối PMH có thuộc về người dùng đang lọc không
- */
-function isBlockBelongToUser(block: string, candidateNames: string[]): boolean {
-    if (!block || !candidateNames || candidateNames.length === 0) return false;
-
-    // Chuẩn hoá Unicode NFC, chữ thường, chuyển mọi dạng gạch ngang (–, —, −, ‐) về '-' và chuẩn hoá khoảng trắng
-    const cleanNorm = (s: string) => (s || '')
-        .normalize('NFC')
-        .toLowerCase()
-        .replace(/[\u2010-\u2015\u2212]/g, '-')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-    const normalizedBlock = cleanNorm(block);
-
-    for (const name of candidateNames) {
-        if (!name || name.trim().length < 2) continue;
-        const normName = cleanNorm(name);
-        if (normalizedBlock.includes(normName)) {
-            return true;
-        }
-        const parts = normName.split(/\s+/).filter(p => p.length >= 2);
-        if (parts.length >= 2) {
-            const lastName = parts[parts.length - 1];
-            if (normalizedBlock.includes(lastName) && parts.some(p => p !== lastName && normalizedBlock.includes(p))) {
-                return true;
-            }
-        }
-    }
-    return false;
 }
 
 /**

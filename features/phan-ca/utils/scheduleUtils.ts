@@ -705,35 +705,27 @@ export const autoRefineSchedule = (
                     const shiftToSwap = staff.schedule[dayToSwap]!;
                     const roleTag = shiftToSwap.role.match(/\(([^)]+)\)/)?.[1]; // GH hoặc Kho
 
-                    // Tìm người thay thế hợp lệ
-                    let swapped = false;
-                    for (const partner of allInOneStaff) {
-                        if (partner.id === staff.id) continue;
-
-                        // Partner phải:
-                        // 1. Không làm ca đặc biệt vào ngày này (đang làm ca thường)
-                        // 2. Không đang làm Kho/GH vào bất kỳ ngày nào khác trong khối T6-7-CN này
-                        //    (để tránh đẩy vi phạm sang người khác)
+                    // Tìm người thay thế hợp lệ. Vai trò đi CÙNG mã ca của nó (2026-12-04): bản cũ chỉ chuyển nhãn vai trò sang ca
+                    // của người nhận → GH 234 thành "456 (GH)", "45 (GH)"… (quét 576 lịch: 392 lịch có ô vai trò sai mã ca; lịch thật
+                    // T12 ngày 26 ra "2456 (GH)"). Ưu tiên người CÙNG mã ca (không đổi giờ ai); không có thì 2 người ĐỔI NGUYÊN Ô cho
+                    // nhau — mỗi ngày vẫn đủ số người từng mã ca và từng khung giờ, người nhận mã mới phải hợp lịch bận.
+                    const canTake = (partner: StaffMember, sameShiftOnly: boolean) => {
+                        if (partner.id === staff.id) return false;
                         const pDayShift = partner.schedule[dayToSwap];
-                        const partnerHasOtherWeekendSpecial = weekendBlock.some(d => d !== dayToSwap && isKhoOrGh(partner.schedule[d]));
-
-                        if (pDayShift && !isSpecial(pDayShift) && pDayShift.role !== 'OFF' && !partnerHasOtherWeekendSpecial) {
-                            // Check các ràng buộc khác
-                            if (!genderFits(roleTag, partner)) continue;
-                            if (roleTag === 'Kho' && staff.gender !== partner.gender) continue;
-                            const isSafe = roleTag === 'Kho' ? isSafeForKho(partner, dayToSwap) : isSafeForSpecial(partner, dayToSwap, undefined, roleTag);
-                            if (!isSafe) continue;
-
-                            // Thực hiện đổi
-                            staff.schedule[dayToSwap]!.role = shiftToSwap.shift; // Về ca thường
-                            partner.schedule[dayToSwap]!.role = `${pDayShift.shift} (${roleTag})`; // Nhận ca đặc biệt
-
-                            swapped = true;
-                            break;
-                        }
-                    }
-
-                    if (!swapped) break; // Không tìm được người thay — dừng để tránh lặp vô ích
+                        // Đang làm ca thường ngày này, và không làm Kho/GH ngày khác của khối T6-7-CN (tránh đẩy vi phạm sang người khác)
+                        if (!pDayShift || isSpecial(pDayShift) || pDayShift.role === 'OFF') return false;
+                        if ((pDayShift.shift === shiftToSwap.shift) !== sameShiftOnly) return false;
+                        if (weekendBlock.some(d => d !== dayToSwap && isKhoOrGh(partner.schedule[d]))) return false;
+                        if (!genderFits(roleTag, partner)) return false;
+                        if (roleTag === 'Kho' && staff.gender !== partner.gender) return false;
+                        const isSafe = roleTag === 'Kho' ? isSafeForKho(partner, dayToSwap) : isSafeForSpecial(partner, dayToSwap, undefined, roleTag);
+                        return isSafe && (sameShiftOnly || swapFitsBusy(staff, partner, dayToSwap));
+                    };
+                    const partner = allInOneStaff.find(p => canTake(p, true)) ?? allInOneStaff.find(p => canTake(p, false));
+                    if (!partner) break; // Không tìm được người thay — dừng để tránh lặp vô ích
+                    const partnerCell = partner.schedule[dayToSwap]!;
+                    partner.schedule[dayToSwap] = { ...shiftToSwap }; // nhận vai trò cùng mã ca của nó
+                    staff.schedule[dayToSwap] = { ...partnerCell }; // về ca thường của người kia
                     specialDays = weekendBlock.filter(d => isKhoOrGh(staff.schedule[d]));
                 }
 

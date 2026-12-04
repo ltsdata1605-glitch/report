@@ -250,36 +250,132 @@ export function parsePmhBlocks(text: string): string[] {
     });
 }
 
-/**
- * TỰ LỌC PMH: Kiểm tra xem một khối mã PMH có thuộc về người dùng đang chuyển tiếp không
- */
-export function isBlockBelongToUser(block: string, candidateNames: string[]): boolean {
-    if (!block || !candidateNames || candidateNames.length === 0) return false;
+const ROLE_AND_REGION_STOPWORDS = new Set([
+    'tc', 'boss', 'boss1', 'boss2', 'ql', 'qst', 'am', 'sm', 'nv', 'tvbh', 'kho', 'tn', 'gh', 'ctv',
+    'str', 'agi', 'cth', 'bli', 'cma', 'hgi', 'kgi', 'lan', 'tgi', 'vlo', 'btr', 'dth', 'tvi', 'tvinh',
+    'dmx', 'tgdd', 'dml', 'dmm', 'dms', 'mwg', 'pmh',
+]);
 
-    // Chuẩn hoá Unicode NFC, chữ thường, chuyển mọi dạng gạch ngang (–, —, −, ‐) về '-' và chuẩn hoá khoảng trắng
-    const cleanNorm = (s: string) => (s || '')
+function cleanNormUserText(s: string): string {
+    return (s || '')
         .normalize('NFC')
         .toLowerCase()
         .replace(/[\u2010-\u2015\u2212]/g, '-')
         .replace(/\s+/g, ' ')
         .trim();
+}
 
-    const normalizedBlock = cleanNorm(block);
+function stripDiacriticsUserText(s: string): string {
+    return s
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd');
+}
+
+function extractUserNameTokens(s: string): string[] {
+    return cleanNormUserText(s)
+        .replace(/\d+/g, ' ')
+        .split(/[\s_\-/.,|:()[\]@]+/)
+        .map(t => t.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ''))
+        .filter(t => t.length >= 2 && !ROLE_AND_REGION_STOPWORDS.has(t));
+}
+
+function extractRecipientLinesFromBlock(block: string): string {
+    const lines = block.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const recipientLines = lines.filter(line => {
+        const lower = line.toLowerCase();
+        if (/^(?:➜|->|=>|►|•)/.test(line)) return false;
+        if (/(?:➜|->|=>|►|•)\s*(?:pmh|phiếu|[❌⚠️🚫❗⛔])/i.test(line)) return false;
+        if (
+            lower.includes('thu hồi') ||
+            lower.includes('cấp lại') ||
+            lower.includes('trùng mđh') ||
+            lower.includes('mđh:') ||
+            lower.includes('mđh áp dụng')
+        ) {
+            return false;
+        }
+        if (/^(?=.*\d)[A-Za-z0-9]{8,25}\)?$/.test(line)) return false;
+        return true;
+    });
+    return recipientLines.length > 0 ? recipientLines.join(' ') : block;
+}
+
+/**
+ * Trích mã nhân viên (4–6 chữ số) từ chuỗi tên hiển thị LINE (vd: Str_Tuấn_22094-TC -> "22094").
+ * Đồng bộ 100% với functions/src/pmhUserMatch.ts.
+ */
+export function extractEmployeeId(text: string): string | null {
+    const norm = cleanNormUserText(text);
+    const matches = Array.from(norm.matchAll(/(?<!\d)(\d{4,6})(?!\d)/g));
+    if (matches.length === 0) return null;
+
+    if (matches.length >= 2) {
+        return matches[matches.length - 1][1];
+    }
+
+    const single = matches[0];
+    const num = single[1];
+    if (num.length >= 5) return num;
+
+    const idx = single.index ?? 0;
+    const beforeNameTokens = extractUserNameTokens(norm.slice(0, idx));
+    const afterNameTokens = extractUserNameTokens(norm.slice(idx + num.length));
+    if (afterNameTokens.length > 0 && beforeNameTokens.length === 0) {
+        return null;
+    }
+
+    return num;
+}
+
+/**
+ * TỰ LỌC PMH: Kiểm tra xem một khối mã PMH có thuộc về người dùng đang chuyển tiếp không.
+ * Hỗ trợ: khớp nguyên cụm, ưu tiên khớp mã nhân viên 4–6 chữ số (kể cả khi đổi định dạng tên LINE),
+ * và tách token theo dấu cách, `_`, `-` (đồng bộ 100% với functions/src/pmhUserMatch.ts).
+ */
+export function isBlockBelongToUser(block: string, candidateNames: string[]): boolean {
+    if (!block || !candidateNames || candidateNames.length === 0) return false;
+
+    const normalizedBlock = cleanNormUserText(block);
+    const recipientText = extractRecipientLinesFromBlock(block);
+    const recipientEmpId = extractEmployeeId(recipientText);
+    const recipientTokens = extractUserNameTokens(recipientText);
+    const recipientTokenSet = new Set(recipientTokens);
+    const recipientNoAccentSet = new Set(recipientTokens.map(stripDiacriticsUserText));
 
     for (const name of candidateNames) {
         if (!name || name.trim().length < 2) continue;
-        const normName = cleanNorm(name);
+        const normName = cleanNormUserText(name);
 
-        // Khớp tên nguyên cụm (ví dụ: "Lê Trường Sơn", "Sơn", "910 - ĐML_STR_STR - 99 Hùng Vương")
+        // 1. Khớp tên nguyên cụm (ví dụ: "Lê Trường Sơn", "Sơn", "910", "Str_Tuấn_22094-TC")
         if (normalizedBlock.includes(normName)) {
             return true;
         }
 
-        // Khớp từng từ nếu tên có nhiều hơn 1 từ (ví dụ: "Sơn", "Lê Sơn")
-        const parts = normName.split(/\s+/).filter(p => p.length >= 2);
-        if (parts.length >= 2) {
-            const lastName = parts[parts.length - 1];
-            if (normalizedBlock.includes(lastName) && parts.some(p => p !== lastName && normalizedBlock.includes(p))) {
+        // 2. Ưu tiên khớp theo mã nhân viên 4–6 chữ số (vd: Str_Tuấn_22094-TC ↔ TC_910_TUẤN_22094)
+        const candidateEmpId = extractEmployeeId(normName);
+        if (candidateEmpId) {
+            if (recipientEmpId) {
+                if (candidateEmpId === recipientEmpId) {
+                    return true;
+                }
+                // Cả 2 đều có mã NV hợp lệ nhưng khác nhau → chắc chắn 2 người khác nhau
+                continue;
+            }
+        }
+
+        // 3. Khớp từng từ sau khi tách khoảng trắng, _, -, /, ., | và loại bỏ chức vụ/mã vùng chung
+        const nameTokens = extractUserNameTokens(normName);
+        if (nameTokens.length >= 2) {
+            const lastName = nameTokens[nameTokens.length - 1];
+            if (recipientTokenSet.has(lastName) && nameTokens.some(p => p !== lastName && recipientTokenSet.has(p))) {
+                return true;
+            }
+            const lastNoAccent = stripDiacriticsUserText(lastName);
+            if (
+                recipientNoAccentSet.has(lastNoAccent) &&
+                nameTokens.some(p => p !== lastName && recipientNoAccentSet.has(stripDiacriticsUserText(p)))
+            ) {
                 return true;
             }
         }
