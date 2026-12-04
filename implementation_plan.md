@@ -9827,3 +9827,16 @@ TN ~1, GH ~3, CHÊNH SBH 7h / ≤3h, Ưu tiên Nữ +5h "Chưa đạt").
 3. Tạo lại lịch T12 bằng code đã sửa (y như nút "Tạo lịch", cùng dữ liệu ra cùng lịch), ghi cloud + mục Lịch sử (khôi phục 1 chạm).
 4. Báo chủ dự án: mục tiêu nào đạt, mục tiêu nào KHÔNG THỂ đạt cùng "Nữ +5h" và các lựa chọn (chưa đổi hành vi xếp theo Mục tiêu —
    chờ chủ dự án chọn hướng).
+
+### Kết quả đợt 6 (đo 2026-12-04)
+- Sửa `preventWeekendDoubleShift`: quét lại 576 lịch → **0 ô vai trò sai mã** (trước 392 lịch / 874 ô).
+- `tests/unit/phan-ca-vai-tro-dung-ma-ca.test.ts` (14 bài): trên bản trước khi sửa (8dd32a7) đỏ 10/14, gồm đúng ca "2456 (GH)" ngày
+  26/12 của chủ dự án; bản sửa 14/14. Toàn bộ test Phân Ca 95/95; toàn dự án 1785 đạt, 6 đỏ CÓ SẴN (audit-gd1c ×5, duong-dan-goc ×1);
+  ESLint sạch; typecheck 4 lỗi có sẵn (sticker-event ×3, audit-gd1c ×1); build + ngân sách 320,9/330 KB + lint-ratchet OK.
+- e2e Phân Ca dựng thẳng màn (đối chiếu yêu cầu, sheet + gợi ý ca xoay, ưu tiên SBH): 6/6 Chromium + 6/6 WebKit. 5 bài
+  `phan-ca-hanh-trinh` / `phan-ca-nhan-vien-theo-ngay` hỏng TỪ TRƯỚC: cần `window.__ycxVaoLoiKiemThu` mà f47b3d4 (18/11, "xoá bỏ
+  hoàn toàn isDemoMode") đã gỡ → không vào được app không đăng nhập (đứng ở màn chào). Máy Mac: Playwright 1.63 đòi
+  chromium_headless_shell-1243 (chưa cài) → chạy với `E2E_CHROMIUM_PATH=~/Library/Caches/ms-playwright/chromium_headless_shell-1248/…`.
+- **Sự cố gom commit lần 2**: phiên Bot LINE commit `8e4d00c` (09:54) gom luôn bản sửa `scheduleUtils.ts` + kế hoạch đợt 6 đang
+  làm dở và triển khai lúc 09:55 (gh-pages 9ed557a) TRƯỚC khi kiểm xong. Kiểm bù ở trên: bản đó đúng; trang thật trùng từng byte bản
+  build từ HEAD (index-CvSLBGMS.js, sw 73ed0a1bb4e0). Hai phiên cùng một thư mục làm việc là nguồn gốc — xem đợt 5 (978f69f).
