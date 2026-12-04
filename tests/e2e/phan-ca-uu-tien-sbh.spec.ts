@@ -168,3 +168,70 @@ test('Phân Ca: mặc định "Nam = Nữ" + số ngày GH/Kho/TN đều trong t
     await chup(page, '5-deu-tung-nguoi');
     expect(loi).toEqual([]);
 });
+
+/**
+ * 2026-12-04 — đúng cấu hình T12/2026 của chủ dự án (15 Nam / 16 Nữ, mẫu ca + Yêu cầu thật, GH chỉ "234", Kho T2/T5 "1 Nam + 1 Nữ",
+ * TN chỉ Nữ, Nữ +5h). Chủ dự án: "KHI PHÂN CA LUÔN DỰA VÀO MỤC TIÊU" → thanh Mục tiêu theo GIỚI (trước "KHO ~4 / TN ~1 / GH ~3" chia
+ * đều mọi người) và ô Chênh SBH nói rõ ≤ 3h KHÔNG THỂ cùng "Nữ +5h" (chứng minh theo số ca: chỉ khi Nam hơn Nữ 3,8–5,5h).
+ */
+const SEED_T12: PhanCaSeed = {
+    supermarket: '9999 - ST Thử',
+    monthYear: '2026-12',
+    nams: Array.from({ length: 15 }, (_, i) => ({ name: `${1000 + i} - Nam Thu ${i + 1}`, department: AIO })),
+    nus: Array.from({ length: 16 }, (_, i) => ({ name: `${2000 + i} - Nu Thu ${i + 1}`, department: AIO })),
+    patterns: { [AIO]: ['123', '456', '45', '123', '456', '23', '45', '123', '456', '245', '123', '456', '235', '123', '56'] },
+    dailyRequirements: { '1': 8, '2': 15, '3': 12, '4': 15, '5': 18, '6': 8 },
+    rules: { gh: { '234': 1 }, kho: { '123': 2, '456': 2 }, tn: { '456': 1 }, ghGender: 'Nam', khoGender: 'All', tnGender: 'Nu', khoMonThuComposition: '1Nam1Nu' },
+    settings: { includeTnInSbh: false, autoAddWeekendShifts: true, sbhGenderBoost: { gender: 'Nu', hours: 5 } },
+};
+
+const khongTranNgang = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+
+test('Phân Ca T12 thật: Mục tiêu theo giới; "Nữ +5h" → ô Chênh SBH báo ≤ 3h KHÔNG THỂ + khi nào thì được; điện thoại không tràn', async ({ page }) => {
+    test.setTimeout(150_000);
+    const loi: string[] = [];
+    page.on('pageerror', e => loi.push(e.message));
+    await moHarness(page, SEED_T12);
+    await expect.poll(async () => (await docSoNgay(page)).length, { timeout: 40_000 }).toBe(31);
+
+    // 1) Mục tiêu theo giới — khớp lịch xếp ra (Nữ làm Kho nhiều hơn vì Nam đã có ~18,6h Giao hàng; TN 31 ca / 16 Nữ ≈ 2).
+    await expect(page.getByTestId('phanca-muc-tieu-kho')).toHaveText(/KHO\s*Nam\s*~2–3\s*·?\s*Nữ\s*~5–6\s*ngày/);
+    await expect(page.getByTestId('phanca-muc-tieu-tn')).toHaveText(/TN\s*Nữ\s*~1–2\s*ngày/);
+    await expect(page.getByTestId('phanca-muc-tieu-gh')).toHaveText(/GH\s*Nam\s*~2–3\s*ngày/);
+    const rows = await docSoNgay(page);
+    const nam = rows.filter(r => r.ma.startsWith('1')), nu = rows.filter(r => r.ma.startsWith('2'));
+    expect(nam.every(r => r.kh >= 2 && r.kh <= 3 && r.gh >= 2 && r.gh <= 3 && r.tn === 0)).toBe(true);
+    expect(nu.every(r => r.kh >= 5 && r.kh <= 6 && r.tn >= 1 && r.tn <= 2 && r.gh === 0)).toBe(true);
+
+    // 2) Đạt "Nữ +5h"; Chênh SBH > 3h → ô amber nói rõ KHÔNG THỂ với ưu tiên này + (tính sau khi vẽ) ≤ 3h chỉ khi Nam hơn 3,8–5,5h.
+    await expect(page.getByTestId('phanca-sbh-gioi-thuc-te')).toContainText(/Đạt: Nữ hơn [4-6](,\d)?h/);
+    const chenhO = page.getByTestId('phanca-chenh-sbh');
+    expect(Number(await chenhO.getAttribute('data-value'))).toBeGreaterThan(3);
+    await expect(chenhO).toHaveAttribute('data-khong-the', 'true');
+    await expect(chenhO).toContainText('≤ 3h: không thể với “Nữ +5h”');
+    await expect(chenhO).toHaveAttribute('title', /Nam cao hơn Nữ 3,8–5,5h/, { timeout: 10_000 });
+    const dai = page.getByTestId('phanca-sbh-chenh-trong-gioi');
+    await expect(dai).toContainText('KHÔNG THỂ ≤ 3h cùng ưu tiên này');
+    await expect(dai).toContainText('≤ 3h chỉ có thể khi Nam cao hơn Nữ 3,8–5,5h');
+    await chenhO.scrollIntoViewIfNeeded();
+    await chup(page, '6-t12-muc-tieu-theo-gioi-1440');
+
+    // 3) Điện thoại 390: thanh Mục tiêu xuống dòng, trang không tràn ngang.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(chenhO).toBeVisible();
+    expect(await khongTranNgang(page)).toBe(true);
+    for (const id of ['phanca-muc-tieu-kho', 'phanca-muc-tieu-tn', 'phanca-muc-tieu-gh', 'phanca-chenh-sbh']) {
+        const box = await page.getByTestId(id).boundingBox();
+        expect(box && box.x >= 0 && box.x + box.width <= 390 + 1, `${id} nằm trong màn 390`).toBe(true);
+    }
+    await page.getByTestId('phanca-muc-tieu-kho').scrollIntoViewIfNeeded();
+    await chup(page, '7-t12-muc-tieu-theo-gioi-390');
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 4) Đổi sang "Đều từng người" → lịch xếp lại, chênh ≤ 3h → ô trở lại bình thường (không còn "không thể").
+    await page.getByLabel('Ưu tiên SBH theo giới tính').selectOption('Deu');
+    await expect.poll(async () => Number(await chenhO.getAttribute('data-value')), { timeout: 20_000 }).toBeLessThanOrEqual(3);
+    await expect(chenhO).not.toHaveAttribute('data-khong-the', 'true');
+    await expect(dai).toHaveCount(0);
+    expect(loi).toEqual([]);
+});
