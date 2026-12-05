@@ -503,7 +503,7 @@ const App: React.FC = () => {
   // mức "Ưu tiên SBH". Quy tắc áp cho TỪNG bộ phận (nút "Tạo lịch" xếp riêng bộ phận đang xem) → đếm người trong bộ phận đang xem:
   // có lịch → người cân SBH có ngày làm; chưa có lịch → danh sách NV có mẫu ca.
   const roleDayTargets = useMemo(() => {
-    const inDept = (s: { department: string }) => !departmentFilter || s.department === departmentFilter;
+    const inDept = (s: { department: string }) => !departmentFilter || departmentFilter === 'all' || s.department === departmentFilter;
     let nam: number;
     let nu: number;
     const deptSchedule = staffList.filter(s => inDept(s) && isSbhBalancedStaff(s) && hasWorkingDay(s));

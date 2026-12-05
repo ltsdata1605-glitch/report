@@ -101,9 +101,12 @@ const Legend: React.FC<LegendProps> = ({
     const spreadOk = spread !== undefined && spread <= 3;
     const spreadImpossible = spread !== undefined && !spreadOk && !!spreadVerdict?.impossible;
     const spreadOptions = spreadImpossible ? describeSpreadOptions(spreadVerdict?.nearest) : '';
-    const spreadTitle = spreadImpossible
-        ? `Người cao nhất − thấp nhất trong cùng giới. Giờ SBH tính theo nguyên ca nên với “${describeSbhBoost(sbhGenderBoost)}” không thể ≤ 3h, xếp kiểu gì cũng vậy (đã xét mọi cách chia số ca).${spreadOptions ? ` ≤ 3h chỉ có thể khi ${spreadOptions}.` : ''}`
-        : 'Người cao nhất − thấp nhất trong cùng giới';
+    const spreadAnyPriority = spreadImpossible && !!spreadVerdict?.anyPriority;
+    const spreadTitle = !spreadImpossible
+        ? 'Người cao nhất − thấp nhất trong cùng giới'
+        : spreadAnyPriority
+        ? 'Người cao nhất − thấp nhất trong cùng giới. Giờ SBH tính theo nguyên ca nên với số người và quy tắc ca hiện tại, không cách chia số ca nào cho ≤ 3h — ở mọi mức Ưu tiên SBH.'
+        : `Người cao nhất − thấp nhất trong cùng giới. Giờ SBH tính theo nguyên ca nên với “${describeSbhBoost(sbhGenderBoost)}” không thể ≤ 3h, xếp kiểu gì cũng vậy (đã xét mọi cách chia số ca).${spreadOptions ? ` ≤ 3h chỉ có thể khi ${spreadOptions}.` : ''}`;
     return (
         <div className="mt-4">
             {targets && (
@@ -152,7 +155,9 @@ const Legend: React.FC<LegendProps> = ({
                                 {spreadOk ? (
                                     <AppIcon name="success" size="md" className="text-emerald-500" />
                                 ) : spreadImpossible ? (
-                                    <span className="text-[11px] font-bold bg-amber-700 text-white px-1.5 py-px whitespace-nowrap">≤ 3h: không thể với “{describeSbhBoostShort(sbhGenderBoost)}”</span>
+                                    <span className="text-[11px] font-bold bg-amber-700 text-white px-1.5 py-px whitespace-nowrap">
+                                        {spreadAnyPriority ? '≤ 3h: không thể với quy tắc này' : `≤ 3h: không thể với “${describeSbhBoostShort(sbhGenderBoost)}”`}
+                                    </span>
                                 ) : (
                                     <span className="text-[11px] font-bold bg-rose-600 text-white px-1.5 py-px uppercase">≤ 3h</span>
                                 )}

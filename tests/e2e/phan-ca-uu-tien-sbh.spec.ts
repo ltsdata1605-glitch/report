@@ -235,3 +235,32 @@ test('Phân Ca T12 thật: Mục tiêu theo giới; "Nữ +5h" → ô Chênh SBH
     await expect(dai).toHaveCount(0);
     expect(loi).toEqual([]);
 });
+
+/**
+ * 40 Nam / 40 Nữ, cùng quy tắc: 31 ca GH 9h chia cho 40 Nam → 9 người không có ca GH; chứng minh theo số ca: ≤ 3h KHÔNG THỂ ở BẤT KỲ
+ * mức ưu tiên nào → ô Chênh ghi "không thể với quy tắc này" (không nói "với “Nam = Nữ”" như thể đổi ưu tiên sẽ được) và không mời
+ * chọn "Đều từng người".
+ */
+test('Phân Ca 40 Nam/40 Nữ: ≤ 3h không thể ở mọi mức ưu tiên → nói đúng, không mời đổi ưu tiên', async ({ page }) => {
+    test.setTimeout(150_000);
+    const loi: string[] = [];
+    page.on('pageerror', e => loi.push(e.message));
+    await moHarness(page, {
+        ...SEED_T12,
+        nams: Array.from({ length: 40 }, (_, i) => ({ name: `${1000 + i} - Nam Thu ${i + 1}`, department: AIO })),
+        nus: Array.from({ length: 40 }, (_, i) => ({ name: `${2000 + i} - Nu Thu ${i + 1}`, department: AIO })),
+        settings: { includeTnInSbh: false, autoAddWeekendShifts: true, sbhGenderBoost: { gender: null, hours: 5 } },
+    });
+    await expect.poll(async () => (await docSoNgay(page)).length, { timeout: 60_000 }).toBe(80);
+    const chenhO = page.getByTestId('phanca-chenh-sbh');
+    expect(Number(await chenhO.getAttribute('data-value'))).toBeGreaterThan(3);
+    await expect(chenhO).toHaveAttribute('data-khong-the', 'true');
+    await expect(chenhO).toContainText('≤ 3h: không thể với quy tắc này', { timeout: 10_000 });
+    await expect(chenhO).toHaveAttribute('title', /ở mọi mức Ưu tiên SBH/);
+    const dai = page.getByTestId('phanca-sbh-chenh-trong-gioi');
+    if (await dai.count()) {
+        await expect(dai).toContainText('với số người và quy tắc ca hiện tại');
+        await expect(dai.getByRole('button', { name: /Đều từng người/ })).toHaveCount(0);
+    }
+    expect(loi).toEqual([]);
+});

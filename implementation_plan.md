@@ -9859,3 +9859,18 @@ NGUYÊN). Bảng từng NV tô đỏ theo các số đó → Nam nào cũng đ�
    "Đã đạt … còn chênh" dùng kết quả chứng minh.
 4. Test: đơn vị (2 hàm thuần, đối chiếu số đo tay; tính "đúng đắn": lịch thật nào đạt ≤ 3h thì hàm không được nói không thể) + e2e
    harness (thanh Mục tiêu 1366/390, không tràn) → rà soát độc lập → triển khai.
+
+### Kết quả đợt 7 (đo 2026-12-04)
+- Lịch T12 thật trên cloud: thanh hiện "KHO Nam ~2–3 · Nữ ~5–6 | TN Nữ ~1–2 | GH Nam ~2–3"; ô Chênh 8,5h → amber "≤ 3h: không thể với
+  “Nữ +5h”" + "≤ 3h chỉ có thể khi Nam cao hơn Nữ 3,8–5,5h" (chốt chặn: số ca từng vai trò/mã khớp quy tắc × 31 ngày).
+- `feasibleSbhGaps` khớp bản đo tay T12 (không TN: −5,49…−3,81; có TN: thêm +8,01…+9,62), khớp VÉT CẠN ngây thơ trên 25 cấu hình
+  nhỏ ngẫu nhiên (18 có kết quả, 7 rỗng); đúng đắn: 6 lịch thật do bộ xếp tạo đều nằm trong tập.
+- Hiệu năng: dải ±1,5h lúc vẽ ≤ 3 ms; toàn bộ (sau vẽ) ≤ ~100 ms; cấu hình vượt trần trạng thái → null (không kết luận). 40 Nam/40 Nữ
+  quy tắc thật: ≤ 3h KHÔNG THỂ ở mọi mức (31 GH / 40 Nam → 9 người 0 ca GH, Kho không bù đều được).
+- Kiểm: unit Phân Ca 136/136 (thêm 41 bài so với đầu đợt 6), toàn dự án 1826 đạt + 6 đỏ CÓ SẴN; e2e harness 7/7 Chromium + 7/7 WebKit (thêm kịch bản
+  T12 thật 1440 + 390, không tràn); typecheck/ESLint/build/ngân sách 320,9/330 KB/lint-ratchet như nền.
+- Rà soát độc lập (workflow 2 người rà + 1 kiểm chứng) KHÔNG chạy được: cả 2 người rà bị chặn vì tài khoản chạm giới hạn chi tiêu tháng
+  (kết quả rỗng ≠ "không có lỗi"). Thay bằng tự rà theo đúng 2 góc → sửa 3 điểm: (1) ≤ 3h không thể ở MỌI mức ưu tiên (vd 40 Nam/40 Nữ)
+  thì ô ghi "không thể với quy tắc này" và KHÔNG mời "Đều từng người" (bản trước ghi "không thể với “Nam = Nữ”", gợi ý đổi ưu tiên vô
+  ích); (2) phán quyết giữ nguyên đối tượng giữa các lần vẽ (thanh Mục tiêu là React.memo); (3) bộ lọc bộ phận "all" = mọi bộ phận.
+  Thêm e2e 40/40. e2e harness Phân Ca 8/8 Chromium + 8/8 WebKit.

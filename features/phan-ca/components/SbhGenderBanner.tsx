@@ -91,16 +91,22 @@ const SbhGenderBanner: React.FC<Props> = ({ status, boost, includeTn, rules, onE
     if (spreadVerdict?.impossible) {
       // Đã CHỨNG MINH không thể (2026-12-04) — nói thẳng, kèm mức chênh hai giới mà ≤ 3h còn có thể.
       const options = describeSpreadOptions(spreadVerdict.nearest);
+      const anyPriority = spreadVerdict.anyPriority;
       return (
         <Banner
           tone="info"
-          title={`Đã đạt “${boostLabel}” — chênh trong giới ${fmt(spread)}h: KHÔNG THỂ ≤ ${SPREAD_TARGET}h cùng ưu tiên này`}
+          title={anyPriority
+            ? `Đã đạt “${boostLabel}” — chênh trong giới ${fmt(spread)}h: KHÔNG THỂ ≤ ${SPREAD_TARGET}h với số người và quy tắc ca hiện tại`
+            : `Đã đạt “${boostLabel}” — chênh trong giới ${fmt(spread)}h: KHÔNG THỂ ≤ ${SPREAD_TARGET}h cùng ưu tiên này`}
           className="mt-3"
           maxLines={3}
-          action={namBangNu ? { label: 'Chọn “Đều từng người”', onClick: () => onBoostChange({ gender: null, hours: boost.hours || 5, individual: true }) } : undefined}
+          // Không thể ở mọi mức ưu tiên → đổi ô Ưu tiên SBH vô ích, không mời.
+          action={namBangNu && !anyPriority ? { label: 'Chọn “Đều từng người”', onClick: () => onBoostChange({ gender: null, hours: boost.hours || 5, individual: true }) } : undefined}
           data-testid="phanca-sbh-chenh-trong-gioi"
         >
-          {`Giờ SBH tính theo nguyên ca (${describeRoleHours(rules, includeTn)}). Đã xét mọi cách chia số ca cho từng người: với “${boostLabel}”, người cao nhất − thấp nhất trong cùng giới không thể ≤ ${SPREAD_TARGET}h, xếp kiểu gì cũng vậy.${options ? ` ≤ ${SPREAD_TARGET}h chỉ có thể khi ${options} — đổi ô Ưu tiên SBH nếu cần (vd “Đều từng người”).` : ''} Lịch hiện tại giữ số ngày từng vai trò đều trong mỗi giới (lệch tối đa 1 ngày); chênh lớn nhất ở ${worse} (trung bình Nam ${fmt(summary.avgNam)}h, Nữ ${fmt(summary.avgNu)}h).`}
+          {anyPriority
+            ? `Giờ SBH tính theo nguyên ca (${describeRoleHours(rules, includeTn)}). Đã xét mọi cách chia số ca cho từng người: với số người và quy tắc ca hiện tại, người cao nhất − thấp nhất trong cùng giới không thể ≤ ${SPREAD_TARGET}h ở BẤT KỲ mức Ưu tiên SBH nào — muốn gần hơn phải đổi quy tắc ca (số ca, mã ca, giới) hoặc số người. Chênh lớn nhất ở ${worse} (trung bình Nam ${fmt(summary.avgNam)}h, Nữ ${fmt(summary.avgNu)}h).`
+            : `Giờ SBH tính theo nguyên ca (${describeRoleHours(rules, includeTn)}). Đã xét mọi cách chia số ca cho từng người: với “${boostLabel}”, người cao nhất − thấp nhất trong cùng giới không thể ≤ ${SPREAD_TARGET}h, xếp kiểu gì cũng vậy.${options ? ` ≤ ${SPREAD_TARGET}h chỉ có thể khi ${options} — muốn vậy thì đổi ô Ưu tiên SBH (vd “Đều từng người”: mọi người gần nhau nhất).` : ''} Lịch hiện tại giữ số ngày từng vai trò đều trong mỗi giới (lệch tối đa 1 ngày); chênh lớn nhất ở ${worse} (trung bình Nam ${fmt(summary.avgNam)}h, Nữ ${fmt(summary.avgNu)}h).`}
         </Banner>
       );
     }

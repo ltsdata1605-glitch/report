@@ -11,6 +11,11 @@ export interface SbhSpreadVerdict {
   impossible: true;
   /** Khoảng Nữ − Nam gần mục tiêu nhất mà ≤ 3h còn có thể (gợi ý); null = đang tính. */
   nearest: { below?: GapInterval; above?: GapInterval } | null;
+  /**
+   * ≤ 3h không thể ở BẤT KỲ mức ưu tiên nào (số người + quy tắc ca, vd 40 Nam chia 31 ca GH 9h) — đổi ô Ưu tiên SBH cũng vô ích, nên
+   * giao diện không được mời đổi. false khi còn mức nào đó được hoặc chưa tính xong.
+   */
+  anyPriority: boolean;
 }
 
 interface Params {
@@ -84,11 +89,15 @@ export const useSbhSpreadVerdict = ({ staffList, rules, includeTn, config, boost
   }, [needFull, input]);
   const gaps = full && full.input === input ? full.gaps : undefined;
 
-  if (!input) return null;
-  if (target !== null) {
-    if (!impossibleForTarget) return null;
-    return { impossible: true, nearest: gaps ? nearestGapIntervals(gaps, target) : null };
-  }
-  // "Đều từng người": không có mục tiêu giữa hai giới → chỉ "không thể" khi KHÔNG mức chênh nào cho phép ≤ 3h.
-  return gaps && gaps.length === 0 ? { impossible: true, nearest: {} } : null;
+  // Giữ nguyên đối tượng giữa các lần vẽ (thanh Mục tiêu là React.memo).
+  return useMemo((): SbhSpreadVerdict | null => {
+    if (!input) return null;
+    const anyPriority = !!gaps && gaps.length === 0;
+    if (target !== null) {
+      if (!impossibleForTarget) return null;
+      return { impossible: true, nearest: gaps ? nearestGapIntervals(gaps, target) : null, anyPriority };
+    }
+    // "Đều từng người": không có mục tiêu giữa hai giới → chỉ "không thể" khi KHÔNG mức chênh nào cho phép ≤ 3h.
+    return anyPriority ? { impossible: true, nearest: {}, anyPriority } : null;
+  }, [input, target, impossibleForTarget, gaps]);
 };
