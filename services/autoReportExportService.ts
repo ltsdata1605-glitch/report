@@ -35,7 +35,7 @@ export interface AreaExportSetting {
 
 export const RESERVED_COMMANDS = [
     'id', 'admin', 'lineid', 'groupid', 'hd', 'help', 'huongdan',
-    'cp', 'tk', 'csd', 'huy', 'tra', 'dsbc', 'ping', 'menu'
+    'cp', 'tk', 'huy', 'tra', 'dsbc', 'ping', 'menu'
 ];
 
 /**

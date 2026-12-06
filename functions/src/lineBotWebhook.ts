@@ -8,7 +8,6 @@ import { verifyLineSignature } from './lineSignature';
 import * as crypto from 'crypto';
 import { db, auth as adminAuth } from './firebaseAdmin';
 import { FieldPath } from 'firebase-admin/firestore';
-import { isRelistUnusedCommand, getVnMonthStartIso, selectUnusedThisMonth } from './relistUnused';
 import { isStrictPmhRequestForm } from './pmhForm';
 import { extractBareCouponCode, buildCouponStatusReply } from './couponLookup';
 import { getGroupFeatures, type GroupFeatures, type GroupFeatureKey } from './groupFeatureHelper';
@@ -291,7 +290,6 @@ function formatHelpGuideMessage(): string {
         '',
         '🎯 4. LỌC MÃ RIÊNG (CHAT 1-1):',
         '• Chuyển tiếp tin nhắn gộp cho BOT để tự lọc mã tên bạn.',
-        '• "csd": Hiện lại mọi thẻ đã lọc nhưng CHƯA sử dụng trong tháng.',
         '• Dán 1 mã coupon vào chat: BOT báo mã đã được ai dùng lúc nào / chưa dùng.',
         '',
         '📸 5. NHẬN ẢNH BÁO CÁO TỨC THÌ:',
@@ -2769,7 +2767,7 @@ export const lineBotWebhook = onRequest(
                 // 1.3. Xử lý gõ lệnh nhận ảnh báo cáo (ví dụ "bc", "bcrt", "bclk", "cttk", "dt", "thidua"...)
                 // Cơ chế Reply qua LINE Messaging API: Hoàn toàn MIỄN PHÍ & KHÔNG GIỚI HẠN
                 const isReportCmd = ['bc', 'bcrt', 'bclk'].includes(cleanCmd) ||
-                    (cleanCmd && cleanCmd.length >= 2 && cleanCmd.length <= 30 && laIdDocHopLe(cleanCmd) && !['id', 'admin', 'lineid', 'groupid', 'hd', 'help', 'huongdan', 'cp', 'tk', 'csd', 'huy', 'tra'].includes(cleanCmd));
+                    (cleanCmd && cleanCmd.length >= 2 && cleanCmd.length <= 30 && laIdDocHopLe(cleanCmd) && !['id', 'admin', 'lineid', 'groupid', 'hd', 'help', 'huongdan', 'cp', 'tk', 'huy', 'tra'].includes(cleanCmd));
 
                 if (isReportCmd) {
                     let cmdDoc = await db.collection('line_bots').doc(uid).collection('report_commands').doc(cleanCmd).get();
@@ -3028,61 +3026,6 @@ export const lineBotWebhook = onRequest(
                     continue;
                 }
 
-
-                // 1.9. Lệnh "csd" — hiện lại TẤT CẢ thẻ PMH đã lọc nhưng CHƯA SỬ DỤNG trong tháng này
-                // (thẻ cũ trôi mất trong nhóm, người dùng cần bấm "Chạm để copy" lại). Chỉ lọc theo
-                // status ở Firestore (1 field, không cần composite index — project hiện KHÔNG có index
-                // nào), còn "trong tháng" lọc bằng tay theo filteredAt (ISO UTC) so với đầu tháng giờ VN.
-                if (isRelistUnusedCommand(cleanText)) {
-                    if (!allow('filterCoupon')) { denyLog('filterCoupon', 'lệnh "csd"'); continue; }
-                    const { label: monthLabel } = getVnMonthStartIso();
-                    const MAX_CARDS = 40; // 4 carousel × 10 thẻ, chừa 1 tin văn bản báo phần còn lại (reply tối đa 5 tin)
-
-                    let unusedDocs: Array<{ ref: FirebaseFirestore.DocumentReference; data: FirebaseFirestore.DocumentData }> = [];
-                    try {
-                        const fSnap = await db.collection('line_bots').doc(uid).collection('filtered_coupons').where('status', '==', 'UNUSED').get();
-                        unusedDocs = selectUnusedThisMonth(
-                            fSnap.docs.map(d => ({ ref: d.ref, data: d.data(), code: d.data().code, status: d.data().status, filteredAt: d.data().filteredAt })),
-                        );
-                    } catch (err) {
-                        console.warn('[csd] Lỗi đọc filtered_coupons:', err);
-                        await replyLineMessage(token, replyToken, [{ type: 'text', text: '⚠️ Không đọc được danh sách thẻ đã lọc, vui lòng thử lại sau.', quoteToken: event.message?.quoteToken }]);
-                        continue;
-                    }
-
-                    if (unusedDocs.length === 0) {
-                        await replyLineMessage(token, replyToken, [{
-                            type: 'text',
-                            text: `✅ Không còn thẻ PMH nào chưa sử dụng trong tháng ${monthLabel}.`,
-                            quoteToken: event.message?.quoteToken
-                        }]);
-                        continue;
-                    }
-
-                    const shown = unusedDocs.slice(0, MAX_CARDS);
-                    // Giữ NGUYÊN số thứ tự đã cấp lúc lọc (số chạy theo tháng, xem pmhSequence) —
-                    // thẻ hiện lại phải mang đúng tên gọi cũ để xác nhận "PMH 0007 đã dùng" khớp nhau.
-                    const items = shown.map(d => ({
-                        recipient: String(d.data.recipient || ''),
-                        productName: String(d.data.productName || d.data.categoryLabel || 'PMH'),
-                        categoryLabel: String(d.data.categoryLabel || d.data.productName || 'PMH'),
-                        code: String(d.data.code),
-                        orderId: d.data.orderId ? String(d.data.orderId) : undefined,
-                        cardIndex: Number(d.data.cardIndex) || undefined,
-                    }));
-                    const flexMessages = createFilteredPmhFlexMessages(items);
-                    const messages: any[] = [...flexMessages];
-                    if (unusedDocs.length > MAX_CARDS) {
-                        messages.push({
-                            type: 'text',
-                            text: `📋 Tháng ${monthLabel} còn ${unusedDocs.length} thẻ chưa sử dụng — đang hiện ${MAX_CARDS} thẻ cũ nhất. Dùng xong gõ "csd" lần nữa để xem tiếp.`
-                        });
-                    }
-
-                    await replyLineMessage(token, replyToken, messages);
-                    console.info(`[csd] Hiện lại ${shown.length}/${unusedDocs.length} thẻ chưa sử dụng tháng ${monthLabel}`);
-                    continue;
-                }
 
                 // 1.10. Tra cứu mã: người dùng dán ĐÚNG 1 mã coupon (8-12 ký tự) vào chat → bot báo mã đã
                 // được ai dùng lúc nào (trích dẫn tin của người hỏi) hoặc chưa sử dụng. Không tìm thấy:
@@ -3593,7 +3536,7 @@ export const lineBotWebhook = onRequest(
                         if (!isGroupOrRoom || isExplicitFilter) {
                             await replyLineMessage(token, replyToken, [{
                                 type: 'text',
-                                text: `ℹ️ ${duplicateCount} mã trong tin này đã được lọc trước đó rồi.\n👉 Gõ "csd" để xem lại các thẻ chưa sử dụng trong tháng.`,
+                                text: `ℹ️ ${duplicateCount} mã trong tin này đã được lọc trước đó rồi.`,
                                 quoteToken: event.message?.quoteToken
                             }]);
                         }

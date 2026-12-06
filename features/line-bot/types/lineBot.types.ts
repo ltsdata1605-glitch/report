@@ -208,7 +208,7 @@ export interface GroupFeatureConfig {
     groupName?: string; // Tên nhóm (cached từ LineGroup)
     // Phải khớp GroupFeatures ở functions/src/groupFeatureHelper.ts (webhook đọc đúng các khoá này).
     features: {
-        filterCoupon: boolean; // Lọc PMH khi chuyển tiếp danh sách + lệnh "loc csd"
+        filterCoupon: boolean; // Lọc PMH khi chuyển tiếp danh sách
         issueCoupon: boolean;  // Cấp mã PMH: form xin PMH, lệnh e{n}/gv{n}, số trần
         syntax_tk: boolean;    // Lệnh "tk" / "tk event" / "tk gvgs" (thống kê tồn kho)
         syntax_cancel: boolean; // Lệnh "huy [mã]" (huỷ/thu hồi mã)

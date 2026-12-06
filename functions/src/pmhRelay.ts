@@ -206,7 +206,7 @@ async function saveQuoteTokens(
         });
         messages = createFilteredPmhFlexMessages(matchedItems);
 
-        // Lưu vào kho filtered_coupons (kho CSD) để hỗ trợ lệnh "csd" và ghi nhận lịch sử LIFF khi bấm copy
+        // Lưu vào kho filtered_coupons để theo dõi lịch sử sử dụng mã đã cấp
         try {
             const fBatch = db.batch();
             const fNow = new Date().toISOString();

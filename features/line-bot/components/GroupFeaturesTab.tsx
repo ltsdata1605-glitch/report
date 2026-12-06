@@ -14,7 +14,7 @@ interface GroupFeaturesTabProps {
 type FeatureKey = keyof GroupFeatureConfig['features'];
 
 const FEATURE_LIST: Array<{ key: FeatureKey; label: string; description: string }> = [
-    { key: 'filterCoupon', label: 'Lọc PMH', description: 'Tự động lọc mã coupon khi paste danh sách + lệnh "loc csd"' },
+    { key: 'filterCoupon', label: 'Lọc PMH', description: 'Tự động lọc mã coupon khi paste danh sách' },
     { key: 'issueCoupon', label: 'Cấp mã PMH', description: 'Form xin PMH và lệnh lấy mã nhanh (e1, gv2, số trần)' },
     { key: 'syntax_tk', label: 'Cú pháp "tk"', description: 'Lệnh thống kê tồn kho (tk, tk event, tk gvgs)' },
     { key: 'syntax_cancel', label: 'Cú pháp "huy"', description: 'Lệnh huỷ/thu hồi mã coupon' },
