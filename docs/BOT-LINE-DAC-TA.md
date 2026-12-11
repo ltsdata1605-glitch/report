@@ -171,3 +171,5 @@ Theo nguyên tắc thiết kế iOS của Apple và bộ giao diện **Liquid Gl
 1. **A** — Yêu cầu có hạn, phản hồi, tiến độ, màn hình quản lý, kết nối bot, liên kết tài khoản.
 2. **B** — Nhắc ghép, thông báo app, push đặc biệt có kiểm hạn mức.
 3. **C** — `/xacnhan`, `/viec`, `/xinphep`, `/ghi`, công tắc theo nhóm.
+
+Hướng dẫn tạo kênh LINE và kết nối bot: [BOT-LINE-TAO-KENH.md](BOT-LINE-TAO-KENH.md).
