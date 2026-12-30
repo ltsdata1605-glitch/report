@@ -166,7 +166,6 @@ jobs:
       #                                                   trên CI nhưng chạy vô ích ở máy dev)
       #   csp-sweep, system-traffic-stats,              → cần mạng/Firebase thật
       #   pending-approvals-poll-rate,                  → chạy 2,5 phút chỉ để đếm nhịp
-      #   sticker-firestore-write-rate                  → cần đăng nhập In Sticker thật
       #   perf-audit                                    → đo hiệu năng, số liệu phụ thuộc máy
       #
       # Thêm spec mới thì thêm 1 BƯỚC ở đây (đừng gộp vào bước sẵn có — gộp là mất khả năng chỉ
@@ -421,11 +420,7 @@ jobs:
       - name: 'WebKit: ô nhập (A17)'
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
         run: npx playwright test tests/e2e/o-nhap-a17.spec.ts --project=webkit --output=test-results/wk-o-nhap
-      # Audit GĐ5 (2026-10-08): 2 lỗi chỉ lộ trên điện thoại — in tem PDF (html2canvas + CSP blob:) và menu
-      # "Khác" khi xoay ngang. Chạy cả trên engine của Safari.
-      - name: 'WebKit: in tem PDF trên điện thoại'
-        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx playwright test tests/e2e/sticker-pdf-dien-thoai.spec.ts --project=webkit --output=test-results/wk-pdf
+      # Audit GĐ5 (2026-10-08): lỗi menu "Khác" khi xoay ngang chỉ lộ trên điện thoại. Chạy cả trên engine của Safari.
       - name: 'WebKit: menu Khác xoay ngang'
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
         run: npx playwright test tests/e2e/menu-khac-xoay-ngang.spec.ts --project=webkit --output=test-results/wk-menu-khac

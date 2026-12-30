@@ -9958,10 +9958,11 @@ bi-sync-luy-ke, làm bước đó đỏ dù bi-sync-luy-ke xanh), bi-auto-sync-x
 bi-nhan-vien-theo-sieu-thi, bi-sync-cap-nhat-xong-tu-chay-tiep, luu-du-lieu-ngoai-luong-chinh, phan-tich-gd5, phan-tich-gd5b,
 phan-tich-mo-lanh-khong-cho-cau-hinh, phan-tich-performance-modal, xss-header-sanitization.
 
-**C. `StickerEventApp` — chờ chủ dự án:** gd7-mini-app (trong `check.yml`), sticker-am-thanh-quet, sticker-camera-tat-khi-dong, sticker-firestore-write-rate,
-sticker-nut-va-quet-ma, sticker-toc-do-quet-ma, xuat-anh-hang-loat-ket-qua. Nếu xoá: 30 file / 9.130 dòng chỉ `StickerEventApp` dùng; đụng thêm
-sticker-pdf-dien-thoai (`check.yml`, kiểm `printService.ts` của nhóm này), helpers/modalSizeHarness.tsx, unit sticker-session-sync-policy,
-sticker-upload-timeout, fileParser, printServiceTem.
+**C. `StickerEventApp` — chủ dự án duyệt xoá 2026-12-30, ĐÃ XOÁ** (chi tiết ở mục "Xoá StickerEventApp" dưới):
+- Xoá spec, vì màn được kiểm không còn: sticker-am-thanh-quet, sticker-camera-tat-khi-dong, sticker-firestore-write-rate, sticker-nut-va-quet-ma,
+  sticker-toc-do-quet-ma, sticker-pdf-dien-thoai (bước "WebKit: in tem PDF" của `check.yml` bỏ theo).
+- xuat-anh-hang-loat-ket-qua: bỏ bài bấm nút trên màn đã xoá, giữ bài gọi thẳng `batchImageExportService.ts` (file còn trong app) 1/1 xanh.
+- gd7-mini-app: chuyển sang `phienGia.ts`, 12/13 xanh. Bỏ bài màn đăng nhập của Event. Còn đỏ: "Check thưởng có dữ liệu" = lỗi thật số 1 dưới.
 
 **D. Đã chuyển — ngoài `check.yml`, xanh hết:** bi-bonus-compare, check-thuong-export-icons-standard, check-thuong-iphone-khong-cat, check-thuong-luu-du-lieu,
 check-thuong-ranking-modal-export, chieu-cao-nut, csp-sweep, css-pham-vi-va-vung-cham, dock-position-alignment, duong-ke-doc-mong, gioi-thieu-an-tinh-nang-tat,
@@ -9991,20 +9992,41 @@ audit-network-isolation, check-thuong-analysis-filter-reset, check-thuong-native
 Cần tài khoản test: chỉ bài thứ hai của dem-luot-truy-cap (đã có sẵn `customTokenLogin.ts`, tự bỏ qua khi thiếu khoá).
 
 ### Phép kiểm mất theo màn đã xoá (ghi ra để chủ dự án biết, không phải nới lỏng)
+- gd7-mini-app: chế độ "Sticker" (Event) của dải In Sticker và màn đăng nhập của nó; dải mời "Đăng nhập để dùng Bot của kho" — chỉ vẽ khi chưa
+  đăng nhập, mà Bot LINE nay chỉ mở cho quản lý đã đăng nhập nên không lúc nào hiện.
 - bi-mobile-iphone bài 1: phần đo tab "Siêu thị" của Report BI (màn đã xoá); phần "Nhân viên › Thưởng" chuyển sang tab Thưởng, giữ nguyên các phép kiểm.
 - liquid-glass-khung: phép kiểm AUD-002 "không tự chụp ảnh Chi Tiết Theo Kho" (bảng này chỉ có ở Phân tích).
 - duong-ke-doc-mong: cột DTQĐ (tab Thưởng ẩn cột doanh thu từ 51e7c79); các vòng lặp quét tab bỏ 2 tab Phân tích, Report BI và thêm tab Thưởng.
 
 ### Lỗi thật của app do các bài này bắt được (CHƯA sửa, chờ chủ dự án)
-1. Check thưởng có dữ liệu, iPhone: thanh trên tràn (20px ở 375, 2px ở 393), nút chuông / "Khác" ra ngoài màn — nút thứ ba "Nhóm" thêm ở 0b38df4 (16/11). Kèm ô
+1. Check thưởng có dữ liệu, iPhone: thanh trên tràn (20px ở 375, 2px ở 393; ở 440 tiêu đề chỉ còn ~20px, đọc được một chữ — gd7-mini-app), nút chuông / "Khác" ra ngoài màn — nút thứ ba "Nhóm" thêm ở 0b38df4 (16/11). Kèm ô
    mã kho vùng chạm < 44px. → apple-tuong-thich (cả WebKit).
 2. Báo cáo khai thác: icon "Thêm mục" cỡ `sm` (16px điện thoại / 14px laptop), chuẩn là `md` (2f65905, 08/11); điện thoại thêm icon thanh đáy (xem
    trước 14px, nút Báo cáo 16px). → icon-audit-man-goc.
 3. Tab Thưởng nạp danh sách nhân viên: vẫn chỉ giữ BP All In One nhưng không còn báo "bỏ qua N người của bộ phận nào". → analysis-only-all-in-one bài 2.
 
 ### Đỏ sẵn có trong `check.yml`, không do lối vào — đã sửa ở phía test
-- sticker-pdf-dien-thoai (WebKit, đỏ mọi lượt CI): dev server mới bật chưa gom jspdf/html2canvas nên Vite tải lại trang giữa bài → chạy lót một lượt trước.
+- sticker-pdf-dien-thoai (WebKit, đỏ mọi lượt CI): sửa xong ở 52272e7, sau đó xoá cùng `printService.ts`.
 - bi-auto-sync-modal-tien-trinh (chập chờn): chờ hộp thoại nhận focus rồi mới bấm Esc.
 - mobile-settings-compact: danh sách mục theo màn hiện tại ("Ngành hàng" gỡ ở aaa1d73).
 - Job `check`: còn 3 unit test S06 `mark-used` (đã ghi ở mục "Gỡ nốt phần Event…", chờ quyết).
 
+## Xoá StickerEventApp (2026-12-30, chủ dự án duyệt)
+
+Hiện trạng: `StickerEventApp.tsx` và 29 file chỉ nó dùng (9.130 dòng) không còn màn nào mở tới từ aaa1d73 / 1244275 (tính theo cây import từ `index.tsx`).
+
+### Đã làm
+1. Xoá 30 file trong `features/sticker-event/` (22 component, 5 hook `useStickerEvent*`, `fileParser.ts`, `printService.ts`, `sessionSyncPolicy.ts`).
+2. Xoá test của riêng chúng: unit fileParser, printServiceTem, sticker-session-sync-policy, sticker-upload-timeout; 6 spec ở nhóm C trên; helper
+   `gen-barcode-y4m.cjs`. `modalSizeHarness.tsx` + `anh-modal-a13`: bỏ 7 modal đã xoá.
+3. `khongBanSao.test.ts`: bỏ ngoại lệ `printService.ts` — nay KHÔNG nơi nào ngoài `components/shared/export` được import thư viện chụp ảnh.
+4. CLAUDE.md, RULES.md, `check.yml`, chú thích trỏ tới file đã xoá; `violations-baseline.json` tự hạ.
+
+### Không đụng (ngoài phạm vi duyệt)
+- Dữ liệu Firestore và Cloud Function của In Sticker (`functions/src/stickerEvent.ts`).
+- Phần thừa trong file còn sống: `exportProductsInBatches` và các hàm Event trong `firebaseService.ts`/`dbService.ts`/`sessionService.ts`.
+- Gói npm không còn nơi dùng: `html2canvas`, `html5-qrcode`, `jspdf`, `qrcode`, `@types/qrcode`.
+
+### Kết quả
+- Typecheck, ESLint, build, lint-ratchet xanh; gói tải đầu 320,9 → 320,0 KB. Unit 1795 đạt, 3 đỏ = S06 `mark-used` (đỏ sẵn, chờ quyết); số bài giảm 33
+  = đúng 4 file unit đã xoá.

@@ -24,13 +24,6 @@ export const MODALS: Record<string, () => Promise<Record<string, unknown>>> = {
     'phan-ca/BusyReportModal': () => import('../../../features/phan-ca/components/BusyReportModal'),
     'phan-ca/ConflictListModal': () => import('../../../features/phan-ca/components/ConflictListModal'),
     'phan-ca/ImportStaffModal': () => import('../../../features/phan-ca/components/ImportStaffModal'),
-    'sticker/SuperAdminModal': () => import('../../../features/sticker-event/SuperAdminModal'),
-    'sticker/UserManagementModal': () => import('../../../features/sticker-event/UserManagementModal'),
-    'sticker/PdfPreviewModal': () => import('../../../features/sticker-event/PdfPreviewModal'),
-    'sticker/FilterModal': () => import('../../../features/sticker-event/FilterModal'),
-    'sticker/UserGuideModal': () => import('../../../features/sticker-event/UserGuideModal'),
-    'sticker/LayoutSelectionModal': () => import('../../../features/sticker-event/LayoutSelectionModal'),
-    'sticker/SavedListsModal': () => import('../../../features/sticker-event/SavedListsModal'),
     'bi/AutoClickGuideModal': () => import('../../../features/bi-dashboard/components/AutoClickGuideModal'),
     'bi/BonusDataModal': () => import('../../../features/bi-dashboard/components/nhanvien/bonus/BonusDataModal'),
     'bi/AvatarPickerModal': () => import('../../../features/bi-dashboard/components/nhanvien/shared/AvatarPickerModal'),
@@ -77,7 +70,6 @@ const RIENG: Record<string, Record<string, unknown>> = {
     'phan-ca/SuggestionModal': { suggestions: [{ type: 'kho', dateString: '2026-09-30', highCountStaff: ST('a', 'Nguyễn Văn An'), lowCountStaff: ST('b', 'Trần Thị Bình') }], onAccept: noop },
     'phan-ca/BusyReportModal': { report: [{ staffId: 'a', staffName: 'Nguyễn Văn An', requests: { morning: 2, afternoon: 1, off: 3 }, resolved: { morning: 2, afternoon: 0, off: 3 }, unresolvedCount: 1 }] },
     'phan-ca/ImportStaffModal': { staffList: [{ id: 'a', name: 'Nguyễn Văn An', department: 'Kho' }, { id: 'b', name: 'Trần Thị Bình', department: 'Thu ngân' }], existingSupermarkets: ['ST 1234'] },
-    'sticker/FilterModal': { inventory: [], filters: { maSieuThi: [], nganhHang: [], nhomHang: [], keyword: '' }, useInventoryQuantity: false, onFilterChange: noop, onClearFilters: noop, onUseInventoryQuantityChange: noop },
     'bi/BonusDataModal': { employee: { originalName: 'Nguyễn Văn An', name: 'Nguyễn Văn An', id: '19500' }, supermarketName: 'ST 1234' },
 };
 

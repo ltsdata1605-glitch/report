@@ -1113,8 +1113,7 @@ export function useStickerPrinterData() {
                 }
                 // BUG FIX: đã bỏ fallback đọc 'cached_dept_id'/'cached_emp_name' — 2 khoá này
                 // thuộc app gốc (contexts/AuthContext.tsx), vô tình trùng IndexedDB với
-                // sticker-event nên đọc nhầm dữ liệu của nhau (xem giải thích chi tiết tại
-                // StickerEventApp.tsx#onConfirmSaveList), khiến storeId lúc lưu có thể khác lúc
+                // sticker-event nên đọc nhầm dữ liệu của nhau, khiến storeId lúc lưu có thể khác lúc
                 // tải lại, làm danh sách vừa lưu không hiện ra trong "DS đã lưu".
                 targetStoreId = storeId || 'SUPERADMIN';
                 const itemsToSave = manualPages.map(p => ({
@@ -1188,8 +1187,7 @@ export function useStickerPrinterData() {
                 }
                 // BUG FIX: đã bỏ fallback đọc 'cached_dept_id'/'cached_emp_name' — 2 khoá này
                 // thuộc app gốc (contexts/AuthContext.tsx), vô tình trùng IndexedDB với
-                // sticker-event nên đọc nhầm dữ liệu của nhau (xem giải thích chi tiết tại
-                // StickerEventApp.tsx#onConfirmSaveList), khiến storeId lúc lưu có thể khác lúc
+                // sticker-event nên đọc nhầm dữ liệu của nhau, khiến storeId lúc lưu có thể khác lúc
                 // tải lại, làm danh sách vừa lưu không hiện ra trong "DS đã lưu".
                 const targetStoreId = storeId || 'SUPERADMIN';
                 // Nếu là Admin/Quản lý: LẤY TOÀN BỘ DANH SÁCH DO CẢ NHÂN VIÊN VÀ ADMIN TẠO (truyền undefined cho userId)

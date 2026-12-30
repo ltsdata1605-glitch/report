@@ -7,13 +7,12 @@ import { join, relative, resolve } from 'node:path';
  * cách riêng, trôi khác nhau. Nay MỌI nơi xuất ảnh đi qua components/shared/export. Test này đỏ ngay khi
  * ai đó import thư viện chụp ảnh (html-to-image / html2canvas) ở chỗ khác — tức là đang đẻ bản sao thứ 5.
  *
- * Ngoại lệ có chủ đích: In Sticker `printService.ts` dựng TRANG IN tem giá (PDF), không phải xuất ảnh báo cáo.
+ * Không còn ngoại lệ nào: `sticker-event/services/printService.ts` (trang in tem PDF) đã xoá cùng StickerEventApp 2026-12-30.
  */
 const ROOT = resolve(__dirname, '../../..');
 const QUET = ['components', 'features', 'hooks', 'services', 'utils', 'contexts'];
 const DUOC_PHEP = [
     'components/shared/export/',
-    'features/sticker-event/services/printService.ts',
 ];
 const MAU = /(?:from\s+|import\(\s*)['"](html-to-image|html2canvas)['"]/;
 

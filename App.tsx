@@ -429,7 +429,7 @@ function AppContent() {
                     
                     {/* BUG FIX: pb-20 chừa 80px bên dưới cho MobileBottomNav CHÍNH — nhưng In
                         Sticker/Phân ca đã ẩn thanh đó (isFullscreenMobileTool) và tự quản lý
-                        khoảng chừa riêng (StickerEventApp.tsx dùng pb-[124px] khớp đúng thanh công
+                        khoảng chừa riêng (như pb-[124px] của màn Event cũ, đã xoá, khớp đúng thanh công
                         cụ nội bộ của nó). Giữ nguyên pb-20 sẽ để lại 80px trống thừa vô nghĩa ngay
                         trên thanh công cụ riêng đó — đúng là dải trống/vệt user báo cáo (xác nhận
                         qua DevTools: pb-20 hiện trên khung bọc ngoài dù thanh chính đã ẩn).

@@ -139,8 +139,7 @@ Dự án thực tế gồm 5 khu vực "mini-app" song song hoạt động độ
   nguyên bố cục: Check thưởng, Khai thác). Phần dùng chung tự có: co cột vừa nội dung, chân ảnh "Dashboard YCX · xuất
   HH:mm dd/mm", tối thiểu 680px KHI ảnh có cụm thẻ KPI (bảng trơn thì vừa khít bảng — chủ dự án đổi ở f1c95973), bảng chờ/tiến trình (Huỷ + tổng kết), trần canvas iOS, giao ảnh. Hàng loạt trên máy
   tính luôn tải TỪNG ảnh (không ZIP — chủ dự án chốt). CẤM import `html-to-image`/`html2canvas` ở nơi khác
-  (`components/shared/export/khongBanSao.test.ts` đỏ ngay; ngoại lệ duy nhất: `sticker-event/services/printService.ts`
-  dựng trang IN). Chi tiết: `implementation_plan.md` mục "Hợp nhất xuất ảnh".
+  (`components/shared/export/khongBanSao.test.ts` đỏ ngay, không có ngoại lệ). Chi tiết: `implementation_plan.md` mục "Hợp nhất xuất ảnh".
   `utils/localDbScope.ts` quyết định **tên IndexedDB theo tài khoản đang đăng nhập** (xem mục 1.2).
   Nó BẮT BUỘC dùng chung chứ không được chép thành bản zone-local như `dbService.ts`: 3 khu vực
   phải mở ĐÚNG CÙNG MỘT database, chỉ cần một bản tính tên lệch là Report BI ghi một nơi còn Phân
@@ -374,7 +373,7 @@ thấy dữ liệu của người trước (chủ dự án gặp thật 2026-09-
 ## 3. Hiện trạng & Lộ trình rà soát (Tháng 7/2026)
 
 - **Gỡ bỏ any**: Chỉ dùng `any` khi parse dữ liệu Excel raw thô từ Google Sheets hoặc thư viện bên ngoài.
-- **Tách tệp cồng kềnh**: Các tệp god-file như `printService.ts` (~1466 dòng) hoặc `StickerPrinterView.tsx` chỉ refactor tách nhỏ khi có yêu cầu cụ thể.
+- **Tách tệp cồng kềnh**: Các tệp god-file như `StickerPrinterView.tsx` chỉ refactor tách nhỏ khi có yêu cầu cụ thể.
 - **Responsive**: View nào có toolbar desktop (portal vào `#global-header-actions`) bắt buộc phải có toolbar mobile `lg:hidden` tương ứng.
 - **Tiến độ rà soát**:
   - Đợt 0: Dọn rác nhanh (file chết, unused warnings, console.log).

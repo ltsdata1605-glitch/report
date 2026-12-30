@@ -83,7 +83,7 @@ Mỗi View trong `components/views/` (Root) hoặc mỗi `features/*` là một 
 | `analysis` | `DashboardView.tsx` | Root | Phân tích YCX — biểu đồ, bảng, KPI |
 | `check-thuong` | `CheckThuongView.tsx` | Root | Check thưởng nhân viên |
 | `employees` | `features/bi-dashboard/components/BiWrapper` | bi-dashboard | Report BI (feature riêng) |
-| `tools-print-sticker` | `features/sticker-event/StickerPrinterView.tsx` | sticker-event | In Sticker (Giá Sốc + Giờ Vàng + Event-Tồn kho) |
+| `tools-print-sticker` | `features/sticker-event/StickerPrinterView.tsx` | sticker-event | In Sticker (Giá Sốc + Giờ Vàng + Phiếu) |
 | `tools-phanca` | `features/phan-ca/PhanCaView.tsx` | phan-ca | Phân ca nhân viên |
 | `tools-coupon` | `CouponConverterView.tsx` | Root | Chuyển đổi Coupon |
 | `tools-tax` | `ExternalToolView` (iframe) | Root | Hoàn thuế (external) |

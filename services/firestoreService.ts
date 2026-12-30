@@ -38,7 +38,7 @@ export const fetchFromCloud = async (user: User) => {
 // collection đó có thể ĐỌC NGƯỢC dữ liệu cũ/của tài khoản gốc rồi ghi ĐÈ vào ĐÚNG key
 // IndexedDB cục bộ mà sticker-event đang dùng (chung DB vật lý) — nguy cơ danh sách
 // sticker-event "tự đổi" không rõ nguyên nhân, đúng lớp bug im lặng đã gặp nhiều lần ở
-// module này (xem BUG FIX cached_dept_id/cached_emp_name ở StickerEventApp.tsx). Bỏ hẳn
+// module này (xem BUG FIX cached_dept_id/cached_emp_name ở useStickerPrinterData.ts). Bỏ hẳn
 // khỏi HEAVY_SYNC_KEYS — đã thêm vào excludedKeys ở CẢ 2 nơi trong hooks/useCloudSync.ts
 // (giống cách 'stickerPrinterState'/'stickerPrintHistory' đã được loại trừ đúng).
 // HEAVY_SYNC_KEYS / isHeavySyncKey đã chuyển sang utils/localDbScope.ts (2026-09-28) để cả 3 khu vực

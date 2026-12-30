@@ -136,7 +136,7 @@ const {
 } = await import('../../features/sticker-event/services/firebaseService');
 
 /**
- * Logic tái tạo danh sách sản phẩm khi nạp từ danh sách đã lưu (đồng bộ 100% với StickerEventApp.tsx:461)
+ * Logic tái tạo danh sách sản phẩm khi nạp từ danh sách đã lưu (theo cách của StickerEventApp.tsx, đã xoá 2026-12-30)
  */
 function reconstructProducts(savedItems: SavedListItem[], allProducts: Product[]): Product[] {
     const reconstructedProducts: Product[] = [];

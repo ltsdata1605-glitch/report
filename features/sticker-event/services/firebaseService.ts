@@ -647,7 +647,7 @@ export const fetchSavedListItems = async (storeId: string, listId: string): Prom
 // BUG FIX: cùng lớp lỗi với saveListToFirestore() đã sửa (vượt giới hạn 1MiB/document của
 // Firestore) — displayedProducts ở đây là Product[] ĐẦY ĐỦ (cùng shape đã phải chunk 400/doc ở
 // uploadProductsToFirestore), không rút gọn như saveListToFirestore (chỉ {msp, quantity}). Hàm
-// này tự động chạy debounce 1s MỖI LẦN displayedProducts đổi (xem hooks/useStickerEventState.ts)
+// này tự động chạy debounce 1s MỖI LẦN displayedProducts đổi (ở màn Event cũ, đã xoá 2026-12-30)
 // + lúc đóng tab/ẩn tab — chunk theo đúng cách "Lưu danh sách" (ghi từng đợt setDoc riêng) sẽ
 // tạo RẤT NHIỀU write Firestore không cần thiết cho 1 tính năng chỉ để tiện khôi phục phiên làm
 // việc giữa các thiết bị (không quan trọng bằng "Lưu danh sách" chủ động của người dùng). Chọn
@@ -673,7 +673,7 @@ export const saveUserState = async (userId: string, state: { displayedProducts: 
     }
   } catch (error) {
     // Audit D11 (2026-10-08): trước đây nuốt lỗi → nút "Đồng bộ trạng thái lên Cloud" luôn báo THÀNH CÔNG và
-    // nhánh thử lại của lượt tự đồng bộ (useStickerEventState) không bao giờ chạy. Mọi nơi gọi đã có .catch.
+    // nhánh thử lại của lượt tự đồng bộ không bao giờ chạy. Mọi nơi gọi đã có .catch.
     console.error("Error saving user state:", error);
     throw error;
   }

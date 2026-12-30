@@ -13,8 +13,7 @@ export interface Product {
   tonKho?: number | string;
 }
 
-// Khi lưu danh sách, chỉ lưu msp+quantity để tiết kiệm dung lượng Firestore (xem
-// onConfirmSaveList trong StickerEventApp.tsx); các field Product khác có thể có
+// Khi lưu danh sách, chỉ lưu msp+quantity để tiết kiệm dung lượng Firestore; các field Product khác có thể có
 // mặt với danh sách cũ (định dạng trước đây lưu full Product) nên để optional.
 export type SavedListItem = Partial<Product> & { msp: string };
 

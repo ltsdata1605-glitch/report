@@ -88,7 +88,7 @@ const INDIGO_ALIAS_PATTERN = new RegExp(
  * nên bảng màu semantic không có thẩm quyền (Đợt 6 — sửa dương tính giả, không phải nới lỏng):
  *
  * 1. Dòng CSS tự viết tay dạng `.text-gray-600 { color: #4b5563; }` — gặp ở
- *    features/sticker-event/services/printService.ts, là stylesheet cho BẢN IN, không nạp
+ *    printService.ts của In Sticker (đã xoá 2026-12-30), là stylesheet cho BẢN IN, không nạp
  *    Tailwind. Đổi tên class ở đó chỉ khiến tên nói "slate" trong khi giá trị vẫn là hex gray.
  * 2. Dòng chứa chuỗi mã hoá URL (`%20`, `%28`...) — gặp ở SupermarketConfig.tsx, là code
  *    bookmarklet chèn vào WEBSITE KHÁC (baocao.dienmayxanh.com), phải dùng class của site đó.
