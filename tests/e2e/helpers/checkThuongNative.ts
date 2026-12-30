@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as XLSX from 'xlsx';
-import { vaoLoiKiemThu } from './loiKiemThu';
+import { vaoApp } from './phienGia';
 
 if (typeof (XLSX as { set_fs?: unknown }).set_fs === 'function') XLSX.set_fs(fs);
 
@@ -22,11 +22,10 @@ export const taoFileThuong = (sieuThi: string[] = ['910 - ĐML Hùng Vương'], 
     const f = join(mkdtempSync(join(tmpdir(), 'ct-')), 'luy-ke-thi-dua.xlsx'); XLSX.writeFile(wb, f); return f;
 };
 
-/** Mở tab Check thưởng (bật Chế độ Dùng Thử nếu đang ở màn đăng nhập) — đứng ở màn "Tải file thưởng thi đua". */
+/** Mở tab Check thưởng bằng phiên giả ở phía test (phienGia.ts) — đứng ở màn "Tải file thưởng thi đua". */
 export async function moCheckThuong(page: Page) {
-    await page.goto('/?tab=check-thuong');
     const manTai = page.getByRole('heading', { name: 'Tải file thưởng thi đua' });
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, '/?tab=check-thuong');
     await expect(manTai).toBeVisible({ timeout: 30_000 });
 }
 

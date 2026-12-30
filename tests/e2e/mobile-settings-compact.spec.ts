@@ -79,9 +79,13 @@ test('Xác thực giao diện mobile gọn gàng và resize chuẩn trên tab Ph
     expect(await cao(page.getByRole('button', { name: 'Làm mới danh sách' }))).toBeLessThanOrEqual(36);
     expect(await cao(page.locator('button[title*="Tăng dần"], button[title*="Giảm dần"]').first())).toBeLessThanOrEqual(36);
 
-    // 5. Hai segmented control (3 phân hệ + 3 trạng thái) — mỗi mục cao ≥ 44 trên iPhone (chuẩn segmented GĐ3; 19b5dbf1 từng hạ 32px,
+    // 5. Hai segmented control (phân hệ + 3 trạng thái; "Ngành hàng" gỡ ở aaa1d73, "Bật/tắt" và "Auto" thêm cho admin) — mỗi mục cao ≥ 44 trên iPhone (chuẩn segmented GĐ3; 19b5dbf1 từng hạ 32px,
     //    chủ dự án chọn đưa về chuẩn 2026-10-22). Các nút icon ở trên vẫn gọn 32px nhìn thấy — vùng chạm 44 nhờ .ycx-hit.
-    for (const ten of ['Phân quyền', 'Ngành hàng', 'Duyệt', 'Chờ duyệt', 'Hoạt động', 'Hết hạn']) {
+    const muc = page.locator('[data-segmented]').getByRole('button');
+    const tenMuc = (await muc.allInnerTexts()).map(t => t.replace(/\s+\d*$/, '').trim());
+    for (const ten of ['Phân quyền', 'Duyệt', 'Bật/tắt', 'Chờ duyệt', 'Hoạt động', 'Hết hạn']) expect(tenMuc, `thiếu mục "${ten}"`).toContain(ten);
+    for (const [i, ten] of tenMuc.entries()) expect(await cao(muc.nth(i)), ten).toBeGreaterThanOrEqual(43.5);
+    for (const ten of ['Phân quyền', 'Duyệt', 'Chờ duyệt', 'Hoạt động', 'Hết hạn']) {
         expect(await cao(page.locator('[data-segmented]').getByRole('button', { name: ten, exact: true })), ten).toBeGreaterThanOrEqual(43.5);
     }
 

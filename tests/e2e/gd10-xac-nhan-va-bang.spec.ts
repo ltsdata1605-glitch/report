@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createSalesXlsx, seedProductConfigFixture } from './helpers/salesFixture';
 import { appPath } from './helpers/appBase';
+import { vaoApp } from './helpers/phienGia';
 import { vaoLoiKiemThu } from './helpers/loiKiemThu';
 
 /**
@@ -135,8 +136,7 @@ test.describe('laptop', () => {
     test('Tính thuế: "Đặt lại" hỏi bằng ConfirmDialog — Huỷ giữ dữ liệu đang nhập, xác nhận mới xoá', async ({ page }) => {
         test.setTimeout(120_000);
         const hopThoai = batHopThoaiTrinhDuyet(page);
-        await page.addInitScript(() => { try { localStorage.setItem('ycx_demo_mode', 'true'); } catch { /* */ } });
-        await page.goto('/?tab=tools-tax');
+        await vaoApp(page, '/?tab=tools-tax');
         // Ô tên nằm trong mục "Kê khai thêm & Giảm trừ gia cảnh" (mặc định gập).
         await page.getByText('Kê khai thêm & Giảm trừ gia cảnh').first().click({ timeout: 60_000 });
         const ten = page.getByPlaceholder('VD: TRƯƠNG HOÀNG PHÚC').first();

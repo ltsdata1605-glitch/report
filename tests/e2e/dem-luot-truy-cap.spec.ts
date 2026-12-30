@@ -4,7 +4,8 @@ import { chanGhiCloud, dangNhapBangToken, hasCustomToken } from './helpers/custo
 /**
  * Bộ đếm lượt truy cập (hooks/useSystemTraffic.ts, 2026-10-15): rules `_system/{doc}` chỉ cho người ĐÃ ĐĂNG NHẬP đọc/ghi.
  * Trước đây effect chạy lúc gắn bất kể trạng thái → Chế độ Dùng thử gọi getDoc, bị từ chối, in "Load total visits error:
- * permission-denied" ra console mỗi lần mở app. Khoá cả 2 chiều: Dùng thử KHÔNG gọi (không lỗi); đăng nhập thật VẪN đọc được số.
+ * permission-denied" ra console mỗi lần mở app. Khoá cả 2 chiều: CHƯA đăng nhập KHÔNG gọi (không lỗi); đăng nhập thật VẪN đọc được số.
+ * (Chế độ Dùng thử đã xoá khỏi app — trạng thái "không có tài khoản" còn lại chính là màn đăng nhập.)
  */
 const LOI_DEM = /Load total visits error|Traffic Counter Error/;
 
@@ -16,13 +17,11 @@ test.use({
     },
 });
 
-test('Chế độ Dùng thử: không gọi bộ đếm lượt truy cập → không lỗi console', async ({ page }) => {
+test('chưa đăng nhập: không gọi bộ đếm lượt truy cập → không lỗi console', async ({ page }) => {
     const loi: string[] = [];
     page.on('console', (m) => { if (m.type() === 'error' && LOI_DEM.test(m.text())) loi.push(m.text().slice(0, 200)); });
-    // Bật Dùng thử TRƯỚC khi trang chạy (như perf-apple) — bấm nút với hạn chờ ngắn trượt khi dev server còn nguội.
-    await page.addInitScript(() => { try { localStorage.setItem('ycx_demo_mode', 'true'); } catch { /* */ } });
-    await page.goto('/?tab=analysis');
-    await expect(page.getByText(/Phân tích siêu tốc|Tổng quan doanh thu/i).first()).toBeVisible({ timeout: 60_000 });
+    await page.goto('/');
+    await expect(page.getByTestId('login-view')).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(5000); // lượt getDoc cũ trả lỗi trong vài trăm ms — chờ dư
     expect(loi).toEqual([]);
 });

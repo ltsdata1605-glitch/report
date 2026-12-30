@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { APP_BASE } from './helpers/appBase';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * TOAST THỐNG NHẤT (KE_HOACH_GIAO_DIEN_APPLE.md GĐ1): một API + một giao diện, vị trí TRÊN GIỮA, không bao giờ đè thanh tab
@@ -44,8 +44,7 @@ const choVaoHan = (t: Locator) => expect.poll(() => t.evaluate(el => {
 }), { timeout: 10_000, message: 'toast chưa vào hẳn (hiệu ứng hiện chưa chạy xong)' }).toBe(true);
 
 async function moApp(page: Page) {
-    await page.goto('/?tab=analysis');
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, '/?tab=check-thuong');
     await page.waitForTimeout(1200);
 }
 

@@ -96,11 +96,14 @@ là mọi thứ agent đẩy lên `main` sẽ tự về máy chủ dự án — 
      chạy bằng `node`/`npx tsx` với dữ liệu mẫu, đối chiếu kết quả trước/sau.
    - Với tính năng cần dữ liệu thật: dùng dữ liệu giả đã có sẵn cách dựng (xem memory
      `reference_bi_dashboard_seed_data_testing`, `reference_sticker_event_test_accounts`).
-   - **Vào app không đăng nhập trong test** (2026-11-15): Chế độ Dùng Thử ĐÃ XOÁ (chủ dự án) — không nút, không chữ nào trên bản
-     người dùng; bản build không có đường nào vào app mà không đăng nhập. Test dùng `vaoLoiKiemThu(page)` / `choLoiKiemThu(page)`
-     (`tests/e2e/helpers/loiKiemThu.ts` → `window.__ycxVaoLoiKiemThu`, CHỈ dev server — `contexts/AuthContext.tsx`). Code mới có nhánh
-     riêng cho lối này (dữ liệu giả, toast) phải viết `import.meta.env.DEV && isDemoMode` để bản build tự bỏ; cấm thêm chữ "dùng thử"
-     — khoá bởi `tests/unit/khong-che-do-dung-thu.test.ts`.
+   - **Vào app trong test** (cập nhật 2026-12-30): app KHÔNG còn lối vào nào không đăng nhập, kể cả ở dev server — `window.__ycxVaoLoiKiemThu`
+     bị xoá có chủ ý ở f47b3d4 ("bảo mật tuyệt đối", khoá bởi `tests/unit/khong-che-do-dung-thu.test.ts`). CẤM đưa lại vào app. Chọn theo việc cần kiểm:
+     1. Một component / một màn → **harness** gắn component thật: mẫu `tests/e2e/helpers/phanCaHarness.tsx`, `stickerHarness.tsx`.
+     2. Cả khung app (thanh trên, thanh tab, đổi tab, nạp file) mà không cần dữ liệu cloud → **`vaoApp(page, url)`** trong
+        `tests/e2e/helpers/phienGia.ts`: code app chạy nguyên vẹn, chỉ trình duyệt của bài test nhận `firebase/auth` + `sessionService` giả qua
+        `route`; mọi lượt gọi cloud bị chặn. Gieo dữ liệu bằng `gieoKhoGia()` / `gieoNhanVienGia()`. Chỉ chạy trên dev server, không trên bản build.
+     3. Cần dữ liệu cloud thật → **tài khoản test**, mục ngay dưới.
+     `vaoLoiKiemThu()` / `choLoiKiemThu()` / cờ `ycx_demo_mode` là lối CŨ: hai hàm giờ báo lỗi ngay kèm lý do, không dùng cho spec mới.
    - **Đăng nhập tài khoản thật trên cloud** (2026-10-10): environment có `FIREBASE_TEST_UID` +
      `FIREBASE_TEST_SA_B64` → `tests/e2e/helpers/customTokenLogin.ts` tự ký custom token, spec dùng
      `dangNhapBangToken()` + `chanGhiCloud()` (chặn mọi lượt ghi). Mẫu: `tests/e2e/ios-du-lieu-that.spec.ts`.

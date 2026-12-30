@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createSalesXlsx, seedProductConfigFixture } from './helpers/salesFixture';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { napFileThuong, taoFileThuong } from './helpers/checkThuongNative';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * TƯƠNG THÍCH iPhone + laptop — lưới an toàn của kế hoạch giao diện chuẩn Apple (KE_HOACH_GIAO_DIEN_APPLE.md, GĐ0).
  *
  * Quét KHUNG APP (thanh trên, thanh tab dưới, thanh tiêu đề laptop) ở mọi tab chính, 6 khung màn hình, với dữ liệu mẫu
- * (Dùng thử + file bán hàng tự tạo — có dữ liệu thì thanh trên Phân tích mới hiện đủ nút):
+ * (phiên giả ở phía test + file thưởng tự tạo — có dữ liệu thì thanh trên Check thưởng mới hiện đủ nút):
  *   - trang không tràn ngang;
  *   - nút trên một thanh không đè lên nhau, không lọt ra ngoài màn;
  *   - thiết bị cảm ứng: nút trên 2 thanh có vùng chạm ≥ 44px; chữ trên 2 thanh ≥ 11px;
@@ -17,7 +17,8 @@ import { vaoLoiKiemThu } from './helpers/loiKiemThu';
  * Chạy khảo sát (in hết vi phạm, không so): KHAO_SAT=1; chụp ảnh từng tab/khung: CHUP=1 (test-results/apple-tuong-thich/).
  */
 
-const TABS = ['analysis', 'employees', 'check-thuong', 'reports', 'tools-print-sticker', 'tools-phanca', 'tools-line-bot', 'tools-tax', 'tools-coupon', 'settings', 'help'] as const;
+// Phân tích và Report BI đã xoá khỏi app (eb1fa51, 2026-11-14), phần Thưởng của Report BI thành tab 'thuong'.
+const TABS = ['check-thuong', 'thuong', 'reports', 'tools-print-sticker', 'tools-phanca', 'tools-line-bot', 'tools-tax', 'tools-coupon', 'settings', 'help'] as const;
 
 const KHUNG_CAM_UNG = [
     { ten: 'iPhone SE', w: 375, h: 667 },
@@ -104,12 +105,8 @@ const DO_KHUNG = (camUng: boolean) => {
 };
 
 async function napDuLieuMau(page: Page) {
-    await page.goto('/?tab=analysis');
-    await vaoLoiKiemThu(page);
-    await seedProductConfigFixture(page);
-    await page.locator('input[type="file"]').first().setInputFiles(createSalesXlsx());
-    await page.locator('[data-modal-overlay]').getByText('Tệp Realtime (Xem nhanh)').click();
-    await expect(page.getByText(/chi tiết theo kho/i).first()).toBeVisible({ timeout: 90_000 });
+    await vaoApp(page, '/?tab=check-thuong');
+    await napFileThuong(page, taoFileThuong());
     await page.waitForTimeout(1500);
 }
 
@@ -119,7 +116,7 @@ async function quet(page: Page, khung: { ten: string; w: number; h: number }[], 
         await page.setViewportSize({ width: k.w, height: k.h });
         for (const tab of TABS) {
             await page.evaluate((t) => window.dispatchEvent(new CustomEvent('app-switch-tab', { detail: { tab: t } })), tab);
-            await page.waitForTimeout(tab === 'analysis' ? 2500 : 1800);
+            await page.waitForTimeout(1800);
             const loi = await page.evaluate(DO_KHUNG, camUng);
             for (const l of loi) tatCa.push(`${tab}@${k.w}:${l}`);
             if (process.env.CHUP) await page.screenshot({ path: `test-results/apple-tuong-thich/${k.w}-${tab}.png` });

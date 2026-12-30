@@ -1,9 +1,10 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { auditIcons } from './helpers/iconAudit';
+import { vaoApp } from './helpers/phienGia';
 
 /**
- * CHUẨN HOÁ ICON — Giai đoạn 3: audit icon trên các màn khu vực gốc (Phân tích, Check thưởng, Báo cáo,
- * Phân quyền, Thuế, Coupon, Giới thiệu) ở điện thoại và laptop. (So sánh giá đã xoá 2026-11-14.)
+ * CHUẨN HOÁ ICON — Giai đoạn 3: audit icon trên các màn khu vực gốc (Check thưởng, Báo cáo,
+ * Phân quyền, Thuế, Coupon, Giới thiệu) ở điện thoại và laptop. (So sánh giá và Phân tích đã xoá 2026-11-14.)
  *
  * Đo trên trình duyệt thật, mỗi màn:
  *   - `legacy`: svg icon KHÔNG đi qua AppIcon (không có lớp .ycx-icon) — phải về 0;
@@ -11,27 +12,17 @@ import { auditIcons } from './helpers/iconAudit';
  *   - `nutChuNhoHon`: icon nằm trong nút CÓ CHỮ nhưng nhỏ hơn token md (icon chính trên thanh công cụ phải md);
  *   - `vungCham`: nút chỉ có icon, nhỏ hơn 44px trên điện thoại.
  */
-const TABS = ['analysis', 'check-thuong', 'reports', 'settings', 'tools-tax', 'tools-coupon', 'help',
+const TABS = ['check-thuong', 'reports', 'settings', 'tools-tax', 'tools-coupon', 'help',
     // Giai đoạn 5 (2026-10-07)
     'tools-phanca', 'tools-print-sticker', 'tools-line-bot'];
-
-/**
- * Bật Dùng Thử cho MỌI lần nạp trang: AuthContext đọc cờ này rồi xoá ngay, nên chỉ bấm nút một lần thì từ lần `goto` thứ 2 app về màn
- * đăng nhập. 2026-11-06: bản cũ mắc đúng lỗi đó nên từ tab thứ 2 chỉ đo màn đăng nhập (báo nhầm logo Google) thay vì tab cần đo.
- */
-async function vaoDungThu(page: Page) {
-    await page.addInitScript(() => { localStorage.setItem('ycx_demo_mode', 'true'); });
-}
-
 
 for (const [label, width] of [['điện thoại 390', 390], ['laptop 1366', 1366]] as const) {
     test(`audit icon các màn gốc — ${label}`, async ({ page }) => {
         test.setTimeout(180_000);
         await page.setViewportSize({ width, height: 900 });
-        await vaoDungThu(page);
         const ketQua: Record<string, Awaited<ReturnType<typeof auditIcons>>> = {};
         for (const tab of TABS) {
-            await page.goto(`/?tab=${tab}`);
+            await vaoApp(page, `/?tab=${tab}`);
             await page.waitForTimeout(2500);
             await expect(page.getByTestId('login-view'), `${tab}: đang đứng ở màn đăng nhập, không đo được`).toHaveCount(0);
             ketQua[tab] = await auditIcons(page, width < 1024);

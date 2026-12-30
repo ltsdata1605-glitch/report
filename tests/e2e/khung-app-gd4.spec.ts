@@ -1,50 +1,43 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createSalesXlsx, seedProductConfigFixture } from './helpers/salesFixture';
 import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { napFileThuong, taoFileThuong } from './helpers/checkThuongNative';
+import { choVaoApp, vaoApp } from './helpers/phienGia';
 
 /**
  * GĐ4 — Khung ứng dụng (KE_HOACH_GIAO_DIEN_APPLE.md mục 3.2–3.5, 2026-10-12). Kiểm HÀNH VI + số đo thật của khung app mới:
- *  - Thanh trên iPhone (`MobileNavBar`): tiêu đề 17px viết như câu, vật liệu mờ, chuông 44×44; nút Phân tích khai báo qua
- *    `usePageActions` → [Tải YCX lên] [Bộ lọc] [⋯] — không còn 5 nút 32px đè chuông, không tràn ngang ở iPhone SE.
+ *  - Thanh trên iPhone (`MobileNavBar`): tiêu đề 17px viết như câu, vật liệu mờ, chuông 44×44; nút của màn khai báo qua
+ *    `usePageActions` → [nút chính] [⋯] — không đè chuông, không tràn ngang ở iPhone SE.
  *  - Thanh tab dưới: vật liệu mờ, mục đang chọn `aria-current="page"`; bảng "Khác" là sheet dùng chung + danh sách nhóm.
  *  - Chuông trên iPhone mở sheet "Thông báo" (Esc / nền để đóng).
- *  - Laptop: logo bật/tắt dock điều hướng và NHỚ trạng thái; Phân tích giữ cụm nút laptop của chủ dự án (không vẽ trùng).
+ *  - Laptop: logo bật/tắt dock điều hướng và NHỚ trạng thái; màn có cụm nút laptop riêng của chủ dự án thì khung không vẽ trùng.
  *  - Thư viện motion KHÔNG còn nằm trên đường mở app.
+ * Viết ban đầu trên màn Phân tích; màn đó đã xoá (eb1fa51, 2026-11-14) nên từ 2026-12-30 đo trên Phân ca (màn đang dùng đủ nút chính +
+ * menu ⋯ của `usePageActions`) và Check thưởng (màn mặc định) — vẫn cùng các component khung.
  * Chạy trên dev server: URL module là đường dẫn nguồn → đếm được thư viện nào đã tải.
  */
 
-async function vaoDungThu(page: Page, tab = 'analysis') {
-    await page.goto(`/?tab=${tab}`);
-    await vaoLoiKiemThu(page);
-}
-
-async function napDuLieuMau(page: Page) {
-    await vaoDungThu(page);
-    // Dùng Thử không đọc được cấu hình ngành hàng trên Firestore (rules 2026-10-30: shared_configs chỉ cho người đã đăng nhập).
-    await seedProductConfigFixture(page);
-    await page.locator('input[type="file"]').first().setInputFiles(createSalesXlsx());
-    // Bấm ĐÚNG trong hộp chọn loại tệp: màn tải lên phía sau cũng có dòng chữ này (UploadSection) nên `.last()` từng bấm nhầm
-    // phần tử nằm DƯỚI modal (2026-10-20).
-    await page.locator('[data-modal-overlay]').getByText('Tệp Realtime (Xem nhanh)').click();
-    await expect(page.getByText(/chi tiết theo kho/i).first()).toBeVisible({ timeout: 90_000 });
+async function moCheckThuongCoDuLieu(page: Page) {
+    await vaoApp(page, '/?tab=check-thuong');
+    await napFileThuong(page, taoFileThuong());
 }
 
 test.describe('iPhone SE 375×667 (cảm ứng)', () => {
     test.use({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
 
-    test('thanh trên Phân tích: tiêu đề 17px, cụm con nhộng [Tải YCX] [Bộ lọc] [⋯] [chuông] 32px chuẩn Apple HIG (vùng chạm ::after ≥ 43.5px), không tràn ngang', async ({ page }) => {
-        await napDuLieuMau(page);
+    test('thanh trên Phân ca: tiêu đề 17px, cụm con nhộng [Nhập nhân viên] [⋯] [chuông] 32px chuẩn Apple HIG (vùng chạm ::after ≥ 43.5px), không tràn ngang', async ({ page }) => {
+        await vaoApp(page, '/?tab=tools-phanca');
         const bar = page.locator('[data-app-chrome="topbar"]');
         const h1 = bar.getByRole('heading', { level: 1 });
-        await expect(h1).toHaveText('Phân tích');
+        await expect(h1).toHaveText('Phân ca');
         await expect(h1).toHaveCSS('font-size', '17px');
         expect(await bar.evaluate(el => getComputedStyle(el).backdropFilter || getComputedStyle(el).getPropertyValue('-webkit-backdrop-filter'))).toContain('blur');
 
         // Cụm hành động được gom vào thanh con nhộng bo tròn rounded-full chuẩn iOS Navigation Capsule
+        await expect(bar.getByRole('button', { name: 'Thêm thao tác', exact: true })).toBeVisible({ timeout: 30_000 }); // Phân ca nạp lười
         const capsule = bar.locator('[data-navbar-actions]');
         expect(await capsule.evaluate(el => getComputedStyle(el).borderRadius)).toBe('9999px');
 
-        const nut = ['Tải YCX lên', 'Bộ lọc nâng cao', 'Thêm thao tác', 'Thông báo'];
+        const nut = ['Nhập nhân viên', 'Thêm thao tác', 'Thông báo'];
         for (const ten of nut) {
             const b = bar.getByRole('button', { name: ten, exact: true });
             await expect(b, ten).toBeVisible();
@@ -61,33 +54,34 @@ test.describe('iPhone SE 375×667 (cảm ứng)', () => {
             expect(vung.content, `${ten} thiếu ::after`).not.toBe('none');
             expect(vung.h, `${ten} vùng chạm ::after < 43.5`).toBeGreaterThanOrEqual(43.5);
         }
-        // Khe portal cũ trống — Phân tích không còn nhét nút vào thanh trên.
+        // Khe portal cũ trống — màn đã khai báo qua usePageActions thì không nhét nút vào thanh trên.
         expect(await page.locator('#mobile-topbar-actions').evaluate(e => e.children.length)).toBe(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 
-        // ⋯ → action sheet: BCNB, Quản lý tệp, nhóm cuối Xoá (đỏ)
+        // ⋯ → action sheet chia nhóm, nhóm cuối là việc xoá (đỏ)
         await bar.getByRole('button', { name: 'Thêm thao tác' }).click();
         const sheet = page.locator('[data-action-sheet]');
         await expect(sheet).toBeVisible();
-        await expect(sheet.getByRole('menuitem', { name: /Mở báo cáo BCNB/ })).toBeVisible();
-        await expect(sheet.getByRole('menuitem', { name: /Quản lý tệp đã lưu/ })).toBeVisible();
+        await expect(sheet.getByRole('menuitem', { name: /Ảnh lịch theo tuần/ })).toBeVisible();
+        await expect(sheet.getByRole('menuitem', { name: /Ca xoay/ })).toBeVisible();
         await expect(sheet.getByRole('menu').last().getByRole('menuitem')).toHaveText(/Xoá|Xóa/);
         await sheet.getByRole('button', { name: 'Huỷ' }).click();
         await expect(sheet).toHaveCount(0);
 
-        // Bộ lọc nâng cao mở bảng "Tuỳ chỉnh" của Phân tích (làm lại ở GĐ5: nhóm "Khoảng thời gian")
-        await bar.getByRole('button', { name: 'Bộ lọc nâng cao' }).click();
-        await expect(page.getByRole('heading', { name: 'Tuỳ chỉnh' })).toBeVisible();
-        await expect(page.getByText('Khoảng thời gian', { exact: true }).first()).toBeVisible();
-        await page.screenshot({ path: test.info().outputPath('iphone-se-phan-tich.png') });
+        // Nút trong cụm bấm được thật (không bị chuông/lớp khác đè): nút chính mở hộp chọn file nhân viên của Phân ca
+        const chonFile = page.waitForEvent('filechooser', { timeout: 10_000 });
+        await bar.getByRole('button', { name: 'Nhập nhân viên', exact: true }).click();
+        await chonFile;
     });
 
-    test('tab khác không hiện nút của Phân tích (khai báo gỡ khi tab ẩn)', async ({ page }) => {
-        await napDuLieuMau(page);
-        await page.locator('nav[data-app-chrome="tabbar"]').getByRole('button', { name: 'Check thưởng' }).click();
+    test('tab khác không hiện nút của Check thưởng (khai báo gỡ khi tab ẩn)', async ({ page }) => {
+        await moCheckThuongCoDuLieu(page);
         const bar = page.locator('[data-app-chrome="topbar"]');
-        await expect(bar.getByRole('heading', { level: 1 })).toHaveText('Check thưởng');
-        await expect(bar.getByRole('button', { name: 'Tải YCX lên' })).toHaveCount(0);
+        await expect(bar.getByRole('button', { name: 'Tải file khác' })).toBeVisible();
+        await expect(page.locator('[data-page-actions="mobile"]')).toHaveCount(1);
+        await page.locator('nav[data-app-chrome="tabbar"]').getByRole('button', { name: 'Thưởng', exact: true }).click();
+        await expect(bar.getByRole('heading', { level: 1 })).toHaveText('Hiệu suất thưởng');
+        await expect(bar.getByRole('button', { name: 'Tải file khác' })).toHaveCount(0);
         await expect(page.locator('[data-page-actions="mobile"]')).toHaveCount(0);
     });
 });
@@ -96,9 +90,9 @@ test.describe('iPhone 16 Pro Max 440×956 (cảm ứng)', () => {
     test.use({ viewport: { width: 440, height: 956 }, isMobile: true, hasTouch: true });
 
     test('thanh tab: vật liệu mờ, mục đang chọn aria-current; "Khác" là sheet danh sách nhóm, chọn mục thì chuyển tab + đóng', async ({ page }) => {
-        await vaoDungThu(page);
+        await vaoApp(page, '/?tab=check-thuong');
         const nav = page.locator('nav[data-app-chrome="tabbar"]');
-        await expect(nav.getByRole('button', { name: /^Phân tích/ })).toHaveAttribute('aria-current', 'page');
+        await expect(nav.getByRole('button', { name: 'Check thưởng', exact: true })).toHaveAttribute('aria-current', 'page');
         // Liquid Glass (2026-10-28): kính nằm ở 2 bề mặt trong <nav> — viên tab chính + nút tròn "Khác" — đều phải có làm mờ nền.
         const kinh = nav.locator('[data-glass]');
         await expect(kinh).toHaveCount(2);
@@ -134,11 +128,11 @@ test.describe('iPhone 16 Pro Max 440×956 (cảm ứng)', () => {
         await expect(page.getByRole('button', { name: 'Về Dashboard' })).toBeVisible();
         await expect(nav).toHaveCount(0);
         await page.getByRole('button', { name: 'Về Dashboard' }).click();
-        await expect(page.locator('[data-app-chrome="topbar"]').getByRole('heading', { level: 1 })).toHaveText('Phân tích');
+        await expect(page.locator('[data-app-chrome="topbar"]').getByRole('heading', { level: 1 })).toHaveText('Check thưởng');
     });
 
     test('chuông trên iPhone mở sheet "Thông báo", Esc đóng', async ({ page }) => {
-        await vaoDungThu(page);
+        await vaoApp(page, '/?tab=check-thuong');
         await page.locator('[data-app-chrome="topbar"]').getByRole('button', { name: 'Thông báo' }).click();
         const sheet = page.getByRole('dialog', { name: 'Thông báo' });
         await expect(sheet).toBeVisible();
@@ -149,7 +143,8 @@ test.describe('iPhone 16 Pro Max 440×956 (cảm ứng)', () => {
     });
 
     test('Report BI: 3 phân hệ ở cụm nút thanh trên, mỗi nút ≥ 44; nút "Cập nhật…" ở dòng phụ có vùng chạm ≥ 44 (::after)', async ({ page }) => {
-        await vaoDungThu(page, 'employees');
+        await page.goto('/?tab=employees');
+        await vaoLoiKiemThu(page);
         const bar = page.locator('[data-app-chrome="topbar"]');
         // Chủ dự án d7720ef (2026-10-14, "đưa 3 chức năng lên thanh trên như hình 2"): 3 phân hệ chuyển từ segmented trong nội dung
         // (GĐ6) lên CapsuleBar ở khe #mobile-topbar-actions — mỗi nút icon con nhộng có aria-label và ycx-hit.
@@ -194,7 +189,7 @@ test.describe('iPhone 16 Pro Max 440×956 (cảm ứng)', () => {
                 },
             }));
         });
-        await vaoDungThu(page, 'reports');
+        await vaoApp(page, '/?tab=reports');
         const bar = page.locator('[data-app-chrome="topbar"]');
         await expect(bar.getByRole('heading', { level: 1 })).toHaveText('Báo cáo khai thác');
 
@@ -226,7 +221,7 @@ test.describe('laptop 1366×800', () => {
     test.use({ viewport: { width: 1366, height: 800 } });
 
     test('logo bật/tắt dock điều hướng và nhớ trạng thái qua lần mở lại', async ({ page }) => {
-        await vaoDungThu(page);
+        await vaoApp(page, '/?tab=check-thuong');
         const dock = page.locator('[data-testid="desktop-nav-menu"]');
         await expect(dock).toBeVisible();
         const logo = page.getByRole('button', { name: /Trang chủ/ });
@@ -234,7 +229,7 @@ test.describe('laptop 1366×800', () => {
         await expect(dock).toHaveCount(0);
         expect(await page.evaluate(() => localStorage.getItem('ycx_desktop_menu_open'))).toBe('false');
         await page.reload();
-        await vaoLoiKiemThu(page);
+        await choVaoApp(page);
         await expect(page.getByRole('button', { name: /Trang chủ/ })).toBeVisible();
         await expect(dock).toHaveCount(0);
         await page.getByRole('button', { name: /Trang chủ/ }).click();
@@ -242,16 +237,16 @@ test.describe('laptop 1366×800', () => {
         await page.screenshot({ path: test.info().outputPath('laptop-dock.png'), clip: { x: 0, y: 0, width: 1366, height: 420 } });
     });
 
-    test('Phân tích trên laptop: không vẽ thêm thanh nút của khung (giữ cụm nút nhóm của Header)', async ({ page }) => {
-        await napDuLieuMau(page);
-        await expect(page.locator('#global-header-actions button[title*="Bộ lọc nâng cao"]')).toBeVisible();
+    test('Phân ca trên laptop: không vẽ thêm thanh nút của khung (giữ cụm nút nhóm của Header)', async ({ page }) => {
+        await vaoApp(page, '/?tab=tools-phanca');
+        await expect(page.locator('#global-header-actions button[title*="Nhập danh sách nhân viên"]')).toBeVisible();
         await expect(page.locator('[data-page-actions="desktop"]')).toHaveCount(0);
     });
 
     test('mở app không tải thư viện motion', async ({ page }) => {
         const tai: string[] = [];
         page.on('request', r => { if (/node_modules\/\.vite\/deps\/motion|framer-motion/.test(r.url())) tai.push(r.url()); });
-        await napDuLieuMau(page);
+        await moCheckThuongCoDuLieu(page);
         await page.waitForTimeout(3000); // qua lượt tải trước khi rảnh
         expect(tai, 'motion vẫn bị tải lúc mở app').toEqual([]);
     });

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * Yêu cầu chủ dự án 2026-09-23 cho màn Tính Thuế:
@@ -59,7 +59,7 @@ const makePng = (): string => {
     return file;
 };
 
-/** Mở màn Tính Thuế ở chế độ dùng thử rồi nạp cả 2 phiếu (đợt 1 + đợt 2) qua OCR giả */
+/** Mở màn Tính Thuế rồi nạp cả 2 phiếu (đợt 1 + đợt 2) qua OCR giả */
 const openTaxWithBothSlips = async (page: import('@playwright/test').Page) => {
     await page.route('**/features/tax-calculator/services/salarySlipOcrService.ts*', route =>
         route.fulfill({ status: 200, contentType: 'application/javascript', body: OCR_STUB }));
@@ -71,8 +71,7 @@ const openTaxWithBothSlips = async (page: import('@playwright/test').Page) => {
         body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
     }));
 
-    await page.goto('/?tab=tools-tax');
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, '/?tab=tools-tax');
     await expect(page.getByRole('button', { name: /Tải ảnh/i }).first()).toBeVisible({ timeout: 30_000 });
 
     const png = makePng();
@@ -247,19 +246,17 @@ test('xuất ảnh xong: tự lưu vào lịch sử và lịch sử gom nhóm th
 });
 
 test('menu không còn mục "Kiểm quỹ"', async ({ page }) => {
-    await page.goto('/?tab=tools-tax');
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, '/?tab=tools-tax');
     await expect(page.getByRole('button', { name: /Xuất ảnh/i })).toBeVisible({ timeout: 30_000 });
 
-    // Dock điều hướng (chủ dự án 2026-10-12): "Công cụ" là nút icon, rê chuột vào thì bung danh sách công cụ con bên phải.
-    const toolsBtn = page.locator('aside').first().getByRole('button', { name: 'Công cụ', exact: true });
-    await expect(toolsBtn).toBeVisible({ timeout: 10_000 });
-    await toolsBtn.hover();
-
-    await expect(page.getByText('In Sticker').first()).toBeVisible();
-    await expect(page.getByText('Tính thuế').first()).toBeVisible();
+    // Dock điều hướng: từ 8fc0db1 (chủ dự án 2026-11-09) mọi công cụ nằm thẳng trên dock, không còn nhóm "Công cụ" phải rê chuột.
+    const dock = page.locator('aside').first();
+    await expect(dock.getByRole('button', { name: 'In Sticker', exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(dock.getByRole('button', { name: /^Tính thuế/ })).toBeVisible();
     await expect(page.getByText('Kiểm quỹ')).toHaveCount(0);
-    console.log('MỤC CON CỦA "Công cụ":', await page.locator('aside').first().innerText());
+    const tenMuc = await dock.getByRole('button').evaluateAll(els => els.map(e => e.getAttribute('aria-label') || e.textContent || ''));
+    console.log('MỤC TRÊN DOCK:', tenMuc.join(' | '));
+    expect(tenMuc.filter(t => /kiểm quỹ/i.test(t))).toEqual([]);
     await page.screenshot({ path: 'test-results/menu-khong-con-kiem-quy.png' });
 });
 

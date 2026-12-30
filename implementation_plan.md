@@ -9924,3 +9924,20 @@ Không làm: xoá `StickerEventApp.tsx` cùng các file chỉ nó dùng (không 
 - S06: webhook không còn nhánh `mark-used` → mọi vé (đúng/sai/không có) đều trả 200 "OK" và không đổi mã nào, nên lỗ hổng cũ (ai cũng đánh
   dấu được) không quay lại. NHƯNG đó là đường duy nhất chuyển mã sang `USED`, trong khi `couponAutoRevoke` vẫn trả mã `SENT` quá 30 phút về kho.
   Mô phỏng bằng webhook thật + Firestore giả: mã cấp cho U1, 31 phút sau tự về kho rồi cấp lại cho U2. Cần quyết cùng lúc với S06.
+
+## Bộ test e2e hết phụ thuộc lối vào không đăng nhập (2026-12-30, chủ dự án giao)
+
+Hiện trạng: `f47b3d4` (18/11) xoá `window.__ycxVaoLoiKiemThu` có chủ ý, nhưng `helpers/loiKiemThu.ts` vẫn chờ hàm đó → mỗi bài đứng 30 giây rồi đỏ;
+job `e2e` của `check.yml` quá hạn 40 phút nên các bước sau không được chạy. Cùng lúc, `eb1fa51` (14/11) đã xoá màn Phân tích YCX và Report BI:
+nhiều bài trong số đó đỏ vì MÀN KHÔNG CÒN, đổi cách vào app cũng không xanh được.
+
+### Thiết kế
+1. KHÔNG sửa code app. `helpers/phienGia.ts`: app chạy nguyên vẹn, trình duyệt của bài test nhận `firebase/auth` + `services/sessionService.ts` giả qua
+   `route` của Playwright (cách ~12 spec trong repo đã tự làm, gom về một chỗ). Cloud bị chặn 2 lớp: chặn mạng, và các lệnh ghi Firestore bị
+   từ chối ngay trong thư viện.
+2. Bài kiểm phần CÒN trong app → chuyển, giữ nguyên các phép kiểm. Màn gốc đã xoá nhưng thứ được kiểm còn sống ở màn khác (khung Auto Sync, hẹn giờ,
+   thẻ KPI, công tắc dùng chung, nạp danh sách nhân viên) → kiểm ở màn còn lại.
+3. Bài kiểm tính năng ĐÃ XOÁ → để nguyên nội dung, `loiKiemThu.ts` báo lỗi ngay kèm lý do thay vì đứng 30 giây. Xoá hay không chờ chủ dự án.
+4. Bài bắt được lỗi thật của app → để đỏ, ghi lý do, không thêm vào danh sách miễn trừ.
+5. Các spec mở `sub=event` + `gd7-mini-app`: chưa đụng, chờ chủ dự án quyết về `StickerEventApp.tsx`.
+

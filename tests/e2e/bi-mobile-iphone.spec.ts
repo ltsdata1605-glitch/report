@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { gieoNhanVienGia, vaoApp } from './helpers/phienGia';
 
 /**
  * REPORT BI TRÊN IPHONE — chủ dự án yêu cầu 2026-09-26: "tối ưu giao diện mobile dùng trên iPhone",
@@ -82,20 +83,16 @@ async function doViPham(page: Page) {
     });
 }
 
-test('Report BI trên iPhone: không còn chữ dưới 11px, không tràn ngang', async ({ page }) => {
+// Report BI đã xoá khỏi app (eb1fa51, 2026-11-14), phần Nhân viên › Thưởng của nó thành tab Thưởng → bài này đo tab đó từ 2026-12-30.
+test('Thưởng (phần còn lại của Report BI) trên iPhone: không còn chữ dưới 11px, không tràn ngang', async ({ page }) => {
     test.setTimeout(150000);
     await page.setViewportSize({ width: 393, height: 852 }); // iPhone 15
-    await moBI(page);
-
-    const sieuThi = await doViPham(page);
-    console.log(`TAB SIÊU THỊ — chữ <11px: ${sieuThi.chuQuaNho.length} | nút <44px: ${sieuThi.nutQuaNho.length}`);
-    expect(sieuThi.chuQuaNho).toEqual([]);
-    expect(sieuThi.tranNgang).toBe(false);
-
-    await page.getByRole('button', { name: /^Nhân viên$/i }).first().click();
-    await page.waitForTimeout(2500);
+    await vaoApp(page, '/?tab=thuong');
+    await gieoNhanVienGia(page);
+    await expect(page.getByText(/Văn A|A\.\s*/).first()).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(1000);
     const nhanVien = await doViPham(page);
-    console.log(`TAB NHÂN VIÊN — chữ <11px: ${nhanVien.chuQuaNho.length} | nút <44px: ${nhanVien.nutQuaNho.length} ${JSON.stringify(nhanVien.nutQuaNho)}`);
+    console.log(`TAB THƯỞNG — chữ <11px: ${nhanVien.chuQuaNho.length} | nút <44px: ${nhanVien.nutQuaNho.length} ${JSON.stringify(nhanVien.nutQuaNho)}`);
     expect(nhanVien.chuQuaNho).toEqual([]);
     expect(nhanVien.tranNgang).toBe(false);
 

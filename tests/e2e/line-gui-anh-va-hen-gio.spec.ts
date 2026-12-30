@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as XLSX from 'xlsx';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { gieoNhanVienGia, vaoApp } from './helpers/phienGia';
 
 if (typeof (XLSX as { set_fs?: unknown }).set_fs === 'function') XLSX.set_fs(fs);
 
@@ -52,6 +52,7 @@ async function chuanBi(page: Page, opts: { homNay?: string; hd?: boolean; url?: 
         w.__YCX_TEST_LINE_HD__ = [];
         const store = new Map<string, unknown>();
         w.__gm = store; w.__line = []; w.__tabs = [];
+        w.open = () => null; // lượt hẹn giờ không có cú bấm: trình duyệt thật chặn window.open → app nhờ userscript mở tab
         w.GM_setClipboard = () => {};
         w.GM_getValue = (k: string, d: unknown) => (store.has(k) ? store.get(k) : d);
         w.GM_setValue = (k: string, v: unknown) => { store.set(k, v); };
@@ -66,29 +67,31 @@ async function chuanBi(page: Page, opts: { homNay?: string; hd?: boolean; url?: 
             fetch('/__ycx_file_mwg__').then((r) => r.arrayBuffer()).then((buf) => setTimeout(() => o.onload?.({ status: 200, response: buf }), 100));
         };
     }, { nhom: NHOM, hd: Boolean(opts.hd) });
-    await page.goto(opts.url || '/?tab=analysis');
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, opts.url || '/?tab=check-thuong');
+    await gieoNhanVienGia(page);
     await page.addScriptTag({ content: USERSCRIPT });
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 }
 
 const lineCalls = (page: Page) => page.evaluate(() => (window as unknown as W).__line);
 
-test('hẹn giờ: đặt 09:00 cho YCX Realtime trên nút → đến giờ tự chạy đúng 1 lần (mở báo cáo 77 nhờ userscript)', async ({ page }) => {
+// Nút YCX Realtime / Luỹ kế đã gỡ cùng màn Phân tích (eb1fa51, 2026-11-14) → từ 2026-12-30 kiểm trên Đổ Thưởng, nút hẹn giờ còn lại.
+test('hẹn giờ: đặt 09:00 cho Đổ Thưởng trên nút → đến giờ tự chạy đúng 1 lần (mở trang thưởng MWG nhờ userscript)', async ({ page }) => {
     test.setTimeout(120_000);
     await chuanBi(page, { homNay: '2026-10-15T08:58:00' });
     const dock = page.getByTestId('ycx-auto-dock');
-    await expect(dock).toHaveAttribute('data-userscript', /^7\.\d+/, { timeout: 8000 }); // chân khung bỏ dòng "bản 7.x" ở 41eb025f
+    // Userscript đã gắn vào trang (khung bản 1/11 bỏ thuộc tính data-userscript) — đọc bản userscript tự ghi.
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('ycx_userscript_installed_version')), { timeout: 8000 }).toMatch(/^7\.\d+/);
 
-    await page.getByTestId('sched-ycx-realtime').click();
-    const modal = page.getByTestId('sched-modal-ycx-realtime');
-    await modal.getByTestId('sched-input-ycx-realtime').fill('09:00');
+    await page.getByTestId('sched-bonus').click();
+    const modal = page.getByTestId('sched-modal-bonus');
+    await modal.getByTestId('sched-input-bonus').fill('09:00');
     await modal.getByRole('button', { name: /Thêm giờ/ }).click();
-    await expect(page.getByTestId('sched-times-ycx-realtime')).toContainText('09:00');
-    await expect(page.getByTestId('sched-toggle-ycx-realtime')).toHaveText('Đang bật');
+    await expect(page.getByTestId('sched-times-bonus')).toContainText('09:00');
+    await expect(page.getByTestId('sched-toggle-bonus')).toHaveText('Đang bật');
     await page.screenshot({ path: test.info().outputPath('hen-gio-modal.png') });
     await page.getByRole('dialog', { name: 'Hẹn giờ tự chạy' }).getByRole('button', { name: 'Đóng' }).click();
-    await expect(page.getByTestId('sched-modal-ycx-realtime')).toHaveCount(0);
+    await expect(page.getByTestId('sched-modal-bonus')).toHaveCount(0);
     await expect(dock).toContainText('⏰ Hẹn 09:00');
     await page.screenshot({ path: test.info().outputPath('hen-gio-khung.png') });
 
@@ -99,8 +102,8 @@ test('hẹn giờ: đặt 09:00 cho YCX Realtime trên nút → đến giờ t�
     await page.clock.runFor(90_000);
     await expect.poll(() => page.evaluate(() => (window as unknown as W).__tabs), { timeout: 10_000 }).toHaveLength(1);
     const tabs = await page.evaluate(() => (window as unknown as W).__tabs);
-    expect(tabs[0]).toMatch(/^https:\/\/report\.mwgroup\.vn\/home\/dashboard\/77\?ycx_ycx=realtime&ycx_job=ycx-/);
-    await expect(page.getByRole('dialog', { name: /Tự động YCX Realtime/ })).toBeVisible();
+    expect(tabs[0]).toMatch(/^https:\/\/newinsite\.thegioididong\.com\/office\/thuong-nhan-vien/);
+    await expect(dock).toContainText('0/3'); // đang chạy cho 3 nhân viên
     // Không chạy lại trong cùng khung giờ
     await page.clock.runFor(5 * 60_000);
     expect(await page.evaluate(() => (window as unknown as W).__tabs)).toHaveLength(1);

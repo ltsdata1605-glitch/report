@@ -59,6 +59,7 @@ test('đang chạy mà bấm Esc: hỏi bằng ConfirmDialog (không window.conf
     let coConfirmGoc = false;
     page.on('dialog', d => { coConfirmGoc = true; void d.dismiss(); });
     await bom(page, 1, 'Doanh thu hợp nhất', '...');
+    await expect(page.getByRole('dialog')).toBeFocused(); // hộp thoại nhận focus cùng lúc gắn bộ nghe phím — bấm Esc sớm hơn là bấm vào khoảng không
     await page.keyboard.press('Escape');
     await expect(page.getByText('Huỷ cập nhật tự động?')).toBeVisible();
     await page.getByRole('button', { name: 'Tiếp tục chạy' }).click();

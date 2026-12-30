@@ -33,7 +33,7 @@ test.describe('Check thưởng trên iPhone', () => {
         await napFileThuong(page, taoFileThuong());
         expect(await page.locator('meta[name="viewport"]').getAttribute('content')).toMatch(/maximum-scale=1(\.0)?(,|$)/);
 
-        await page.locator('#mobile-topbar-actions').getByRole('button', { name: /top/i }).click();
+        await page.locator('#mobile-topbar-actions').getByRole('button', { name: 'Top thưởng', exact: true }).click();
         const oLoc = [page.getByLabel('Chọn kênh siêu thị'), page.getByPlaceholder('Tìm theo mã kho hoặc tên siêu thị...')];
         for (const o of oLoc) {
             await expect(o).toBeVisible();

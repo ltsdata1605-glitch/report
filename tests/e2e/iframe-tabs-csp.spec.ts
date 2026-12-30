@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { appPath } from './helpers/appBase';
-import { choLoiKiemThu, vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * Test hồi quy cho các tab chạy bằng <iframe> — sinh ra sau một sự cố THẬT:
@@ -14,23 +14,11 @@ import { choLoiKiemThu, vaoLoiKiemThu } from './helpers/loiKiemThu';
  * Dấu hiệu nhận biết dùng ở đây: iframe bị chặn có URL `chrome-error://...` thay vì URL thật.
  */
 
-/**
- * Bật Chế độ Dùng Thử. Bản cũ dùng `if (await demo.isVisible())` — hàm đó KHÔNG chờ, nó hỏi ngay
- * lập tức; React chưa vẽ xong nút thì trả `false`, test lặng lẽ bỏ qua cú bấm rồi hỏng ở bước sau
- * với thông điệp chẳng liên quan. Ở đây chờ nút hiện ra rồi mới quyết định.
- */
-async function activateDemoMode(page: import('@playwright/test').Page) {
-    await choLoiKiemThu(page, 20_000);
-    await vaoLoiKiemThu(page);
-}
-
-
 test.describe('Tab dùng iframe không bị CSP chặn', () => {
     test('Check Thưởng chạy NGAY TRONG app (không còn iframe), không khung nào bị CSP chặn', async ({ page }) => {
         // Chủ dự án chuyển Check Thưởng sang component React gốc (features/check-thuong, 2026-10-11) — tab không còn nhúng
         // iframe /check-thuong.html. Test cũ chờ thẻ iframe đó nên đỏ từ khi đổi; kiểm đúng hiện trạng (như tab Tính thuế).
-        await page.goto('/?tab=check-thuong');
-        await activateDemoMode(page);
+        await vaoApp(page, '/?tab=check-thuong');
 
         // Chưa có dữ liệu → ô nạp file của màn trống (chỉ chọn file, không cần đăng nhập).
         await expect(page.locator('input[type="file"][accept*=".xlsx"]').first()).toBeAttached({ timeout: 30_000 });
@@ -43,8 +31,7 @@ test.describe('Tab dùng iframe không bị CSP chặn', () => {
         // Tab 'tools-tax' từng nhúng iframe ra Cloud Run (*.run.app); nay App.tsx render thẳng
         // <TaxCalculatorView /> và trong code không còn chỗ nào nạp *.run.app — test cũ chờ thẻ iframe
         // đó nên đỏ từ khi đổi (cập nhật 2026-09-28). Kiểm đúng hiện trạng thay vì thứ đã bị gỡ.
-        await page.goto('/?tab=tools-tax');
-        await activateDemoMode(page);
+        await vaoApp(page, '/?tab=tools-tax');
 
         await expect(page.getByTestId('tax-result-panel')).toBeVisible({ timeout: 30_000 });
         await expect(page.locator('iframe[src*="run.app"]')).toHaveCount(0);

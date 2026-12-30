@@ -1,18 +1,14 @@
 import type { Page } from '@playwright/test';
 
 /**
- * Lối vào kiểm thử — thay nút "Kích hoạt Chế độ Dùng Thử" (chủ dự án XOÁ Chế độ Dùng Thử 2026-11-15: không nút, không chữ nào trên bản
- * người dùng). Chỉ có trên dev server: contexts/AuthContext.tsx gắn `window.__ycxVaoLoiKiemThu` khi `import.meta.env.DEV`. Gọi ở đúng
- * chỗ spec cũ bấm nút (sau `page.goto(...)`): vào app với vai trò quản lý, không đăng nhập, không ghi cloud. Gọi lại khi đã vào: vô hại.
+ * LỐI VÀO CŨ — KHÔNG CÒN. f47b3d4 (chủ dự án, 2026-11-18) xoá `window.__ycxVaoLoiKiemThu` khỏi app có chủ ý ("bảo mật tuyệt đối", khoá bởi
+ * tests/unit/khong-che-do-dung-thu.test.ts); KHÔNG đưa lại. Hai hàm dưới chỉ còn để các bài CHƯA chuyển đỏ NGAY kèm lý do, thay vì đứng chờ
+ * 30 giây mỗi bài (đủ làm job e2e quá hạn 40 phút, các bước sau không được chạy).
  *
- * Muốn vào thẳng từ lúc tải trang thì vẫn dùng cờ cũ: `addInitScript(() => localStorage.setItem('ycx_demo_mode', 'true'))`.
+ * Viết spec mới / chuyển spec cũ: `vaoApp()` trong phienGia.ts, harness gắn component, hoặc customTokenLogin.ts — xem CLAUDE.md mục 0.
  */
-export async function vaoLoiKiemThu(page: Page, timeout = 30_000): Promise<void> {
-    await choLoiKiemThu(page, timeout);
-    await page.evaluate(() => (window as unknown as { __ycxVaoLoiKiemThu: () => void }).__ycxVaoLoiKiemThu());
-}
+const LY_DO = 'Lối vào kiểm thử cũ (window.__ycxVaoLoiKiemThu) đã bị xoá khỏi app từ f47b3d4. Bài này chưa chuyển: hoặc màn nó kiểm đã gỡ khỏi app, '
+    + 'hoặc cần viết lại bằng tests/e2e/helpers/phienGia.ts.';
 
-/** Chờ app khởi động tới lúc vào được lối kiểm thử (thay "chờ nút Dùng Thử hiện") — vd để gieo dữ liệu TRƯỚC khi vào app. */
-export async function choLoiKiemThu(page: Page, timeout = 30_000): Promise<void> {
-    await page.waitForFunction(() => typeof (window as unknown as { __ycxVaoLoiKiemThu?: unknown }).__ycxVaoLoiKiemThu === 'function', null, { timeout });
-}
+export async function vaoLoiKiemThu(_page: Page, _timeout?: number): Promise<void> { throw new Error(LY_DO); }
+export async function choLoiKiemThu(_page: Page, _timeout?: number): Promise<void> { throw new Error(LY_DO); }
