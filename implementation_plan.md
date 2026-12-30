@@ -10063,3 +10063,8 @@ chuyển từ bản build sang dev server, 1 luồng: phiên giả thay module t
 
 **Phép kiểm mất hẳn theo hai màn:** XSS ở tên cột Thi đua (tầng hàm còn `SafeHeaderText.test.ts`), Worker ghi IndexedDB trên WebKit (đường nạp tệp bán hàng không còn màn nào
 gọi), tự chạy tiếp sau khi cập nhật userscript từ Report BI, hỏi trước khi xoá dữ liệu YCX.
+
+### Kết quả trên GitHub (commit 5c08528, 2026-12-30)
+- `check.yml`: e2e 114 đạt / 5 đỏ / 1 bỏ qua (13 phút, trước quá hạn 40 phút); e2e-webkit 31 đạt / 1 đỏ; rules đạt; unit 1795 đạt / 3 đỏ (S06).
+- 6 bài e2e đỏ đều ở mục "Lỗi thật": số 1 → apple-tuong-thich (Chromium, WebKit), gd7-mini-app; số 2 → icon-audit-man-goc ×2; số 3 → analysis-only-all-in-one.
+- `design-audit.yml` (28,5 phút): 1 đạt / 3 đỏ, đều ở mục "Lỗi thật": số 2 ("Báo cáo ngay" 16px, điện thoại) và số 4 ("Khôi phục avatar mặc định", 2 cỡ màn).
