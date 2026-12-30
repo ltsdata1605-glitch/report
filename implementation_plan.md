@@ -9894,3 +9894,33 @@ Hiện trạng: app Nhắc việc (repo appnhacviec) lấy mã PMH qua form mớ
    `/room-pmh`: không gửi, không poll, không bảng). Bỏ `audit-gd2e-pmh-relay` (D18) vì hàm không còn.
 5. Triển khai: máy chủ TRƯỚC (`npm run deploy:functions`, đồng ý xoá 2 hàm `pmhRelayPoll`/`pmhRelayComplete`) → bản userscript cũ chưa kịp cập nhật
    cũng hết việc để gửi; rồi mới đưa web lên gh-pages.
+
+## Gỡ nốt phần Event của In Sticker + 6 bài test đỏ có sẵn (2026-12-30)
+
+Hiện trạng (đo trên app thật bằng tài khoản test, 440×956 và 1366×900):
+- `aaa1d73` (14/11) đã gỡ Event sạch; `7bae140` (20/11, commit về Kho PMH) chép đè 2 file In Sticker bằng bản cũ → Event sống lại nửa
+  vời và mất luôn 2 dòng dùng hằng nền phiếu của `d9873c4`.
+- Điện thoại/iPad: `StickerModeToolbar` ném `onSelectEvent is not defined` ngay lúc VẼ → cả màn In Sticker thành khung lỗi "Đã xảy ra
+  lỗi tại MainContent", chưa cần bấm. Máy tính: không chạm nhánh đó, chọn đủ 3 loại bình thường. Bản trên github.io đang có lỗi này.
+- Link cũ `?sub=event` khi máy đã có `stickerPrinterState`: `setEventEverOpened is not defined` làm dừng bước khôi phục giữa chừng, rồi
+  lượt tự lưu 500 ms sau ghi trạng thái mặc định đè lên dữ liệu tem đã lưu. (Tab con lưu trong máy `sticker_last_sub = 'event'` thì
+  không sao: `readLastStickerSub()` đã lọc.)
+
+### Thiết kế
+1. `useStickerPrinterData.ts`, `StickerModeToolbar.tsx`: khôi phục đúng các dòng bị `7bae140` ghi đè (tab con lạ → Phiếu; bỏ `event` khỏi
+   dải chọn; nền phiếu dùng `DRAW_DMX_DEFAULT_BG`). `stickerMode` của thanh chỉ còn `'sticker'`. Không đổi giao diện.
+2. Test: `tests/e2e/sticker-chon-loai-tem.spec.ts` (harness + app thật, 2 khung màn hình) — đỏ trên code cũ.
+3. `duong-dan-goc-app` (1 bài): hồi quy thật, hết đỏ nhờ bước 1.
+4. `audit-gd1c-liff-ticket` (2 bài): lỗi thời — thẻ coupon bỏ link LIFF, dùng nút chép (fa87b63). Tách: phần ký vé kiểm trên thẻ kiểu cũ
+   (`liffTicket.ts` còn trong code), phần thẻ mới khoá "không còn link LIFF, nút chép đúng mã".
+5. `audit-gd1c-webhook` S06 (3 bài): GIỮ NGUYÊN, còn đỏ — `mark-used` bị bỏ có chủ ý ở fa87b63, chờ chủ dự án quyết.
+
+Không làm: xoá `StickerEventApp.tsx` cùng các file chỉ nó dùng (không màn nào mở tới nữa) và các spec e2e của nó.
+
+### Kết quả (đo 2026-12-30)
+- `sticker-chon-loai-tem.spec.ts`: code cũ, app thật 4/6 đỏ (điện thoại: `onSelectEvent is not defined`; máy tính, link `sub=event`: số phiếu
+  đã lưu 12 bị ghi đè thành 4000). Code mới 12/12 xanh (6 harness + 6 app thật, mọi lượt ghi cloud bị chặn).
+- Typecheck 0 lỗi; ESLint, build, ngân sách 320,9/330 KB, lint-ratchet xanh. Unit 1828 đạt, còn 3 đỏ = S06 `mark-used` (chờ quyết).
+- S06: webhook không còn nhánh `mark-used` → mọi vé (đúng/sai/không có) đều trả 200 "OK" và không đổi mã nào, nên lỗ hổng cũ (ai cũng đánh
+  dấu được) không quay lại. NHƯNG đó là đường duy nhất chuyển mã sang `USED`, trong khi `couponAutoRevoke` vẫn trả mã `SENT` quá 30 phút về kho.
+  Mô phỏng bằng webhook thật + Firestore giả: mã cấp cho U1, 31 phút sau tự về kho rồi cấp lại cho U2. Cần quyết cùng lúc với S06.

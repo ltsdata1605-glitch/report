@@ -7,7 +7,7 @@ import { TopBarActions } from '../../../components/shared/ui/TopBarActions';
 import { Tabs } from '../../../components/shared/ui/Tabs';
 
 interface StickerModeToolbarProps {
-    stickerMode: 'sticker' | 'event';
+    stickerMode: 'sticker';
     stickerType: 'gia_soc' | 'gio_vang' | 'draw';
     onSelectGiaSoc: () => void;
     onSelectGioVang: () => void;
@@ -54,10 +54,10 @@ export const StickerModeToolbar: React.FC<StickerModeToolbarProps> = ({
 
     // iPhone / iPad (GĐ7, KE_HOACH_GIAO_DIEN_APPLE.md): KHÔNG nhét dải chế độ vào thanh trên nữa (trước: thanh 470px nhét vào
     // khe ~250px, phải vuốt ngang mới thấy "Sticker" và ô cỡ chữ — apple-tuong-thich đỏ ở mọi khung cảm ứng). Nay là HÀNG
-    // THỨ HAI ngay dưới thanh trên: segmented 4 chế độ chia đều + hàng cỡ chữ (chỉ ở chế độ tem) với nút −/+ 44px.
+    // THỨ HAI ngay dưới thanh trên: segmented 3 loại tem chia đều + hàng cỡ chữ (chỉ ở chế độ tem) với nút −/+ 44px.
     if (isMobile) {
-        const activeId = stickerMode === 'event' ? 'event' : stickerType;
-        const chon: Record<string, () => void> = { gia_soc: onSelectGiaSoc, gio_vang: onSelectGioVang, draw: onSelectDraw, event: onSelectEvent };
+        const activeId = stickerType;
+        const chon: Record<string, () => void> = { gia_soc: onSelectGiaSoc, gio_vang: onSelectGioVang, draw: onSelectDraw };
         const oDangChon = (stickerType === 'draw' ? getDrawActiveFieldLabel() : getActiveFieldLabel()).replace(/^Cỡ chữ\s*/, '');
         return (
             <div data-testid="sticker-mode-bar" className="no-print shrink-0 bg-slate-50/95 border-b border-slate-200 px-3 sm:px-4 pt-2 pb-2">

@@ -23,12 +23,11 @@ describe('vé LIFF', () => {
         expect(verifyLiffTicket('secret-A', 'ABC123', '')).toBe(false);
     });
 
-    it('ký mọi thẻ trong carousel lọc PMH, giữ nguyên các tham số cũ', () => {
-        const msgs = signLiffUris(createFilteredPmhFlexMessages([
-            { recipient: 'Nhân', productName: 'PMH 100K', categoryLabel: '100K', code: 'CODE1', cardIndex: 1 },
-            { recipient: 'Hà', productName: 'PMH 50K', categoryLabel: '50K', code: 'CODE2', cardIndex: 2 },
-        ], 'liff-x'), 'botA', 'secret-A');
-        const liff = collectUris(msgs).filter((u) => u.startsWith('https://liff.line.me/'));
+    // Thẻ kiểu cũ (gửi trước fa87b63) còn nằm trong nhóm chat; signLiffUris vẫn còn trong code nên phần ký vẫn được khoá ở đây.
+    const theCu = (code: string) => ({ type: 'bubble', body: { action: { type: 'uri', uri: `https://liff.line.me/liff-x?code=${code}&type=PMH&index=1&reqBy=Nh%C3%A2n` } } });
+
+    it('ký mọi link LIFF trong carousel, giữ nguyên các tham số cũ; thiếu secret thì giữ nguyên link', () => {
+        const liff = collectUris(signLiffUris({ contents: [theCu('CODE1'), theCu('CODE2')] }, 'botA', 'secret-A'));
         expect(liff).toHaveLength(2);
         for (const u of liff) {
             const p = new URL(u).searchParams;
@@ -36,15 +35,35 @@ describe('vé LIFF', () => {
             expect(verifyLiffTicket('secret-A', p.get('code')!, p.get('t')!)).toBe(true);
             expect(p.get('reqBy')).toBeTruthy();
         }
+        expect(collectUris(signLiffUris(theCu('Z9'), 'botA', undefined))).toEqual(collectUris(theCu('Z9')));
+    });
+});
+
+/** Nút chép của thẻ: { type: 'clipboard', clipboardText } — gom đệ quy cả carousel. */
+const collectClipboard = (node: unknown, out: string[] = []): string[] => {
+    if (Array.isArray(node)) node.forEach((n) => collectClipboard(n, out));
+    else if (node && typeof node === 'object') {
+        const o = node as Record<string, unknown>;
+        if (o.type === 'clipboard') out.push(String(o.clipboardText));
+        Object.values(o).forEach((v) => collectClipboard(v, out));
+    }
+    return out;
+};
+
+/** fa87b63 (2026-11-21): thẻ coupon bỏ LIFF, nút "Chạm để copy" chép thẳng mã. Thẻ không mang link nào → không có gì để ký vé. */
+describe('thẻ coupon sau khi bỏ LIFF', () => {
+    it('carousel lọc PMH: mỗi thẻ chép đúng mã của mình, không còn link', () => {
+        const msgs = createFilteredPmhFlexMessages([
+            { recipient: 'Nhân', productName: 'PMH 100K', categoryLabel: '100K', code: 'CODE1', cardIndex: 1 },
+            { recipient: 'Hà', productName: 'PMH 50K', categoryLabel: '50K', code: 'CODE2', cardIndex: 2 },
+        ]);
+        expect(collectClipboard(msgs)).toEqual(['CODE1', 'CODE2']);
+        expect(collectUris(msgs)).toEqual([]);
     });
 
-    it('thẻ cấp mã từ kho cũng được ký; thiếu secret thì giữ nguyên link', () => {
-        const signed = createCouponFlexMessage({ displayName: 'A', productName: 'PMH', categoryLabel: 'PMH', code: 'Z9' });
-        signLiffUris(signed, 'botA', 'secret-A');
-        expect(collectUris(signed).some((u) => u.includes('&t='))).toBe(true);
-
-        const unsigned = createCouponFlexMessage({ displayName: 'A', productName: 'PMH', categoryLabel: 'PMH', code: 'Z9' });
-        signLiffUris(unsigned, 'botA', undefined);
-        expect(collectUris(unsigned).some((u) => u.includes('&t='))).toBe(false);
+    it('thẻ cấp mã từ kho: chép đúng mã, không còn link', () => {
+        const msg = createCouponFlexMessage({ displayName: 'A', productName: 'PMH', categoryLabel: 'PMH', code: 'Z9' });
+        expect(collectClipboard(msg)).toEqual(['Z9']);
+        expect(collectUris(msg)).toEqual([]);
     });
 });
