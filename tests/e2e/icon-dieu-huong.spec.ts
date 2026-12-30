@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { napFileThuong, taoFileThuong } from './helpers/checkThuongNative';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * CHUẨN HOÁ ICON — Giai đoạn 1: điều hướng (2026-10-02, chủ dự án duyệt thang size 16/18 và mốc lg).
@@ -11,8 +12,7 @@ import { vaoLoiKiemThu } from './helpers/loiKiemThu';
  *   - không còn icon dấu-hỏi dự phòng (tên icon gõ sai từng âm thầm ra HelpCircle).
  */
 async function vaoDungThu(page: Page) {
-    await page.goto('/?tab=analysis');
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, '/?tab=check-thuong');
     await page.waitForTimeout(2500);
 }
 
@@ -32,7 +32,7 @@ for (const width of [360, 390, 430]) {
 
         // Thanh tab dưới: icon cỡ `lg` 22px (to rõ nét, thanh thoát theo yêu cầu tăng kích thước).
         const nav = await doIcon(page, 'nav.mobile-chrome svg.ycx-icon');
-        expect(nav.map((i) => i.name)).toEqual(['navAnalysis', 'navReportBi', 'navRewardCheck', 'navTools']);
+        expect(nav.map((i) => i.name)).toEqual(['navRewardCheck', 'trophy', 'navReports', 'navTools']);
         for (const i of nav) {
             expect([i.w, i.h], i.name!).toEqual([22, 22]);
             expect(i.stroke, i.name!).toBe('2');
@@ -40,7 +40,7 @@ for (const width of [360, 390, 430]) {
 
         // Ô icon trang trên thanh tiêu đề mobile (App.tsx) dùng chung map với thanh dưới.
         const top = await doIcon(page, 'div.mobile-chrome.sticky svg.ycx-icon[data-icon^="nav"]');
-        expect(top[0]).toMatchObject({ name: 'navAnalysis', w: 18, h: 18 });
+        expect(top[0]).toMatchObject({ name: 'navRewardCheck', w: 18, h: 18 });
 
         // Nút bấm thanh dưới nhỏ gọn (h >= 32px), có .ycx-hit nới vùng chạm cảm ứng 44px
         const tapH = await page.$$eval('nav.mobile-chrome button', (b) => b.map((x) => x.getBoundingClientRect().height));
@@ -51,12 +51,12 @@ for (const width of [360, 390, 430]) {
         await page.locator('nav.mobile-chrome button').last().click();
         // Chờ sheet mở XONG rồi mới đo (2026-10-27): 600 ms cứng không đủ khi máy bận — đo dưới tải 4 luồng ra 0 icon.
         await expect.poll(async () => (await doIcon(page, '[role="dialog"] svg.ycx-icon[data-icon^="nav"]')).length, { timeout: 15_000 })
-            .toBeGreaterThanOrEqual(9);
+            .toBeGreaterThanOrEqual(7);
         await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length), { timeout: 5_000 })
             .toBe(0);
         const sheet = await doIcon(page, '[role="dialog"] svg.ycx-icon[data-icon^="nav"]');
-        expect(sheet.length).toBeGreaterThanOrEqual(9);
-        expect(sheet.find((i) => i.name === 'navStickerPrint')).toBeTruthy();
+        // Còn 7 mục (trước là 9): So sánh giá đã xoá (cef189e), Báo cáo lên thanh dưới. Kiểm đủ TÊN thay vì chỉ đếm.
+        expect(sheet.map((i) => i.name).sort()).toEqual(['navCoupon', 'navHelp', 'navLineBot', 'navPermissions', 'navShiftSchedule', 'navStickerPrint', 'navTax']);
         for (const i of sheet) expect([i.w, i.h], i.name!).toEqual([16, 16]);
         if (width === 390) await page.screenshot({ path: `test-results/icon-nav-${width}.png` });
     });
@@ -67,9 +67,9 @@ test('laptop 1366px: dock trái đúng icon, cỡ xl 24px; header 16px; không c
     await vaoDungThu(page);
 
     const side = await doIcon(page, 'aside svg.ycx-icon[data-icon^="nav"]');
-    // 19b5dbf1 (chủ dự án, 22/10): "Báo cáo" vào nhóm Công cụ — dock không còn nút Báo cáo riêng (kiểm trong menu Công cụ ở cuối bài).
-    expect(side.map((i) => i.name)).toEqual(expect.arrayContaining(['navAnalysis', 'navReportBi', 'navRewardCheck', 'navTools']));
-    expect(side.map((i) => i.name)).not.toContain('navReports');
+    // 8fc0db1 (2026-11-09): mọi công cụ ra thẳng dock, không còn nhóm "Công cụ"; Phân tích / Report BI đã xoá (eb1fa51).
+    expect(side.map((i) => i.name)).toEqual(expect.arrayContaining(['navRewardCheck', 'navReports', 'navStickerPrint', 'navShiftSchedule']));
+    expect(side.map((i) => i.name)).not.toContain('navTools');
     // Dock nổi của chủ dự án (1e97ab0, 2026-10-12): icon `xl` 24px cho dễ nhìn/dễ bấm; mục đang chọn phóng 105% (25,2px).
     for (const i of side) {
         expect([24, 25.2], i.name!).toContain(Math.round(i.w * 10) / 10);
@@ -77,7 +77,9 @@ test('laptop 1366px: dock trái đúng icon, cỡ xl 24px; header 16px; không c
         expect(i.stroke).toBe('2');
     }
 
-    // Thanh công cụ header (portal vào #global-header-actions): mọi icon cỡ md = 16px trên laptop.
+    // Thanh công cụ header (portal vào #global-header-actions): mọi icon cỡ md = 16px trên laptop. Đo ở Check thưởng có dữ liệu (chưa nạp thì header trống).
+    await napFileThuong(page, taoFileThuong(['910 - ĐML Hùng Vương', '911 - ĐMX Trần Hưng Đạo']));
+    await expect.poll(async () => (await doIcon(page, '#global-header-actions svg.ycx-icon')).length, { timeout: 15_000 }).toBeGreaterThan(0);
     const header = await doIcon(page, '#global-header-actions svg.ycx-icon');
     expect(header.length).toBeGreaterThan(0);
     for (const i of header) expect([i.w, i.h], i.name!).toEqual([16, 16]);
@@ -88,6 +90,5 @@ test('laptop 1366px: dock trái đúng icon, cỡ xl 24px; header 16px; không c
     await page.screenshot({ path: 'test-results/icon-nav-1366.png', clip: { x: 0, y: 0, width: 1366, height: 420 } });
 
     const dock = page.locator('aside').first();
-    await dock.getByRole('button', { name: 'Công cụ', exact: true }).hover();
-    await expect(dock.getByRole('button', { name: 'Báo cáo', exact: true }).locator('svg[data-icon="navReports"]')).toBeVisible();
+    await expect(dock.getByRole('button', { name: 'Báo cáo khai thác', exact: true }).locator('svg[data-icon="navReports"]')).toBeVisible();
 });

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { moMucCongCu } from './helpers/dock';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * "Báo cáo khai thác" (features/khai-thac) — thay link ngoài Bao-Cao-Khai-Thac.
@@ -20,14 +20,13 @@ async function openKhaiThac(page: Page) {
             value: { writeText: async (t: string) => { w.__clip = t; } },
         });
     });
-    await page.goto('/');
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, '/');
     await clickSidebarBaoCao(page);
 }
 
-/** Báo cáo nằm trong menu "Công cụ" của dock laptop (19b5dbf1) — rê chuột vào "Công cụ" rồi bấm. */
+/** Báo cáo khai thác là nút riêng trên dock laptop (8fc0db1 đưa mọi tính năng ra ngoài menu "Công cụ"). */
 async function clickSidebarBaoCao(page: Page) {
-    await moMucCongCu(page, 'Báo cáo');
+    await moMucCongCu(page, 'Báo cáo khai thác');
     await expect(page.getByTestId('khai-thac-view')).toBeVisible({ timeout: 30_000 });
     // Rời chuột khỏi sidebar để nó thu gọn lại — đang mở rộng thì nó đè lên thanh tab con của view.
     await page.mouse.move(900, 500);
@@ -165,8 +164,7 @@ test.describe('Báo cáo khai thác', () => {
         await page.addInitScript(() => {
             Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });
         });
-        await page.goto('/');
-        await vaoLoiKiemThu(page);
+        await vaoApp(page, '/');
         // Mobile: mục Báo cáo nằm trong menu "Thêm" của thanh dưới.
         await page.getByRole('button', { name: /Thêm|Khác|More/i }).last().click();
         await page.getByRole('button', { name: /^Báo cáo$/ }).first().click();

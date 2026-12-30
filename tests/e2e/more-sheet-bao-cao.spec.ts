@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 test.use({
     viewport: { width: 390, height: 844 },
@@ -7,11 +7,9 @@ test.use({
     hasTouch: true,
 });
 
-test('Chuyển chức năng Báo cáo lên nhóm Công cụ trong sheet Thêm mobile', async ({ page }) => {
-    await page.goto('/?tab=analysis');
-    
-    // Kích hoạt chế độ dùng thử nếu ở màn Login
-    await vaoLoiKiemThu(page);
+// Từ khi Phân tích / Report BI xoá khỏi thanh dưới (eb1fa51), Báo cáo được đưa lên ô trống thứ 3 của thanh (navThayThe.ts) nên không còn trong sheet.
+test('Báo cáo ở thanh dưới, không lặp trong nhóm Công cụ của sheet Thêm mobile', async ({ page }) => {
+    await vaoApp(page, '/?tab=check-thuong');
 
     // Nút "Khác" trên thanh tab dưới
     const moreBtn = page.getByRole('button', { name: 'Khác' });
@@ -24,7 +22,8 @@ test('Chuyển chức năng Báo cáo lên nhóm Công cụ trong sheet Thêm mo
 
     // Xác nhận nhóm Công cụ có heading và nút Báo cáo
     await expect(dialog.getByRole('heading', { name: 'Công cụ' })).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Báo cáo' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Điều hướng chính' }).getByText('Báo cáo', { exact: true })).toBeAttached();
+    await expect(dialog.getByRole('button', { name: 'Báo cáo' })).toHaveCount(0);
     await expect(dialog.getByRole('button', { name: 'In Sticker' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Phân ca' })).toBeVisible();
 

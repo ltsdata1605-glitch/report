@@ -1,15 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
- * 2026-10-30 (chủ dự án): tắt ô menu chính (Phân tích, Report BI, Check thưởng) thì công cụ đang bật được đưa lên thay —
+ * 2026-10-30 (chủ dự án): tắt ô menu chính (Check thưởng, Thưởng — trước đây còn Phân tích, Report BI) thì công cụ đang bật được đưa lên thay —
  * không để trống thanh điều hướng. Công cụ đã lên thì không hiện lại trong sheet "Thêm" / nhóm "Công cụ".
  */
-const TAT_CHINH = { analysis: false, employees: false, 'check-thuong': false };
+const TAT_CHINH = { 'check-thuong': false, thuong: false };
 
 async function moApp(page: Page) {
-    await page.goto('/');
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, '/');
     await page.evaluate(f => localStorage.setItem('ycx_system_menu_config_v1', JSON.stringify({ features: f, updatedAt: new Date().toISOString() })), TAT_CHINH);
     await page.reload();
 }
@@ -22,7 +21,8 @@ test.describe('điện thoại 390', () => {
         await expect(thanh.getByText('Báo cáo', { exact: true })).toBeVisible({ timeout: 30_000 });
         await expect(thanh.getByText('In Sticker', { exact: true })).toBeVisible();
         await expect(thanh.getByText('Phân ca', { exact: true })).toBeVisible();
-        await expect(thanh.getByText('Phân tích', { exact: true })).toHaveCount(0);
+        await expect(thanh.getByText('Check thưởng', { exact: true })).toHaveCount(0);
+        await expect(thanh.getByText('Thưởng', { exact: true })).toHaveCount(0);
 
         await page.getByRole('button', { name: 'Khác', exact: true }).click();
         const sheet = page.getByRole('dialog');
@@ -34,10 +34,13 @@ test.describe('điện thoại 390', () => {
 
 test.describe('laptop 1366', () => {
     test.use({ viewport: { width: 1366, height: 900 } });
-    test('sidebar: công cụ đưa lên cấp ngoài thay mục đã tắt, không lặp trong nhóm Công cụ', async ({ page }) => {
+    // 8fc0db1 (2026-11-09) đưa mọi công cụ ra thẳng dock, không còn nhóm "Công cụ" → khoá: mục đã tắt biến mất, công cụ có đúng một nút.
+    test('sidebar: mục đã tắt biến mất, công cụ nằm ở cấp ngoài và không lặp', async ({ page }) => {
         await moApp(page);
-        await expect(page.getByRole('button', { name: 'Phân ca', exact: true }).first()).toBeVisible({ timeout: 30_000 });
-        await expect(page.getByRole('button', { name: 'Báo cáo', exact: true })).toHaveCount(1);
-        await expect(page.getByRole('button', { name: 'Phân tích YCX', exact: true })).toHaveCount(0);
+        const dock = page.locator('aside').first();
+        await expect(dock.getByRole('button', { name: 'Phân ca làm việc', exact: true })).toBeVisible({ timeout: 30_000 });
+        await expect(dock.getByRole('button', { name: 'Báo cáo khai thác', exact: true })).toHaveCount(1);
+        await expect(dock.getByRole('button', { name: 'Check thưởng', exact: true })).toHaveCount(0);
+        await expect(dock.getByRole('button', { name: 'Thưởng', exact: true })).toHaveCount(0);
     });
 });

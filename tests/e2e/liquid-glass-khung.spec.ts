@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createSalesXlsx } from './helpers/salesFixture';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { napFileThuong, taoFileThuong } from './helpers/checkThuongNative';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * Liquid Glass (Apple Design System V2, 2026-10-28) — số đo THẬT trên khung app (Chromium; WebKit chạy ở CI job e2e-webkit):
@@ -11,9 +11,8 @@ import { vaoLoiKiemThu } from './helpers/loiKiemThu';
  *  - Nội dung cuối trang không bị thanh tab nổi che (đáy trang chừa đủ).
  *  - Dock laptop (điều hướng trái + Auto Sync phải) dùng chung .ycx-glass.
  */
-async function vaoDungThu(page: Page, tab = 'analysis') {
-    await page.goto(`/?tab=${tab}`);
-    await vaoLoiKiemThu(page);
+async function vaoDungThu(page: Page, tab = 'check-thuong') {
+    await vaoApp(page, `/?tab=${tab}`);
 }
 
 for (const w of [320, 375, 393, 440]) {
@@ -46,10 +45,10 @@ for (const w of [320, 375, 393, 440]) {
             const catChu = await capsule.locator('button span[aria-hidden]').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent));
             expect(catChu).toEqual([]);
 
-            const chon = nav.getByRole('button', { name: 'Phân tích' });
+            const chon = nav.getByRole('button', { name: 'Check thưởng', exact: true });
             await expect(chon).toHaveAttribute('aria-current', 'page');
             expect(await chon.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgba(120, 120, 128, 0.16)');
-            expect(await nav.getByRole('button', { name: 'Report BI' }).evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+            expect(await nav.getByRole('button', { name: 'Thưởng', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
             await page.screenshot({ path: test.info().outputPath(`tabbar-${w}.png`), clip: { x: 0, y: 760 - 110, width: w, height: 110 } });
         });
     });
@@ -82,14 +81,10 @@ test.describe('iPhone 390 — đường lùi & chừa đáy', () => {
         expect(await capsule.evaluate(el => getComputedStyle(el).backdropFilter)).toBe('none');
     });
 
-    test('cuối trang Phân tích có dữ liệu: nội dung cuối không bị thanh tab nổi che', async ({ page }) => {
+    // Màn Phân tích đã xoá (eb1fa51) → đo ở Check thưởng có dữ liệu.
+    test('cuối trang Check thưởng có dữ liệu: nội dung cuối không bị thanh tab nổi che', async ({ page }) => {
         await vaoDungThu(page);
-        await page.locator('input[type="file"]').first().setInputFiles(createSalesXlsx());
-        await page.locator('[data-modal-overlay]').getByText('Tệp Realtime (Xem nhanh)').click();
-        await expect(page.getByText(/chi tiết theo kho/i).first()).toBeVisible({ timeout: 90_000 });
-        // AUD-002: Dùng Thử không có Bot LINE → KHÔNG được tự chụp ảnh "Chi Tiết Theo Kho" sau khi nạp (trước đây có, hẹn 1,5 s).
-        await page.waitForTimeout(3500);
-        await expect(page.getByText('Đang chụp ảnh…')).toHaveCount(0);
+        await napFileThuong(page, taoFileThuong(['910 - ĐML Hùng Vương', '911 - ĐMX Trần Hưng Đạo']));
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
         await page.waitForTimeout(400);
         const nav = (await page.locator('nav[data-app-chrome="tabbar"]').boundingBox())!;

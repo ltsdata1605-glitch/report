@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * Chiều cao nút THẬT so với token (2026-10-28, việc 3 audit V6). Trước đó `--btn-height-md/lg` ghi 40/48px nhưng không ai đọc — nút
@@ -9,14 +9,13 @@ import { vaoLoiKiemThu } from './helpers/loiKiemThu';
  *  - điện thoại/cảm ứng: nút sm/md cao ≥ 44 (vùng chạm Apple HIG).
  * In phân bố chiều cao (kể cả nút có đè) để báo cáo audit/button-height-report.md.
  */
-const TABS = ['analysis', 'employees', 'check-thuong', 'tools-tax', 'tools-line-bot', 'tools-coupon', 'help'];
+// 'analysis' / 'employees' bỏ khỏi danh sách 2026-12-30: hai màn đã xoá (eb1fa51); thêm 'thuong' (phần Thưởng của Report BI).
+const TABS = ['thuong', 'check-thuong', 'tools-tax', 'tools-line-bot', 'tools-coupon', 'help'];
 const CO: Record<string, string> = { 'h-[var(--btn-height-xs)]': 'xs', 'h-[var(--btn-height-icon-xs)]': 'icon-xs', 'h-[var(--btn-height-sm)]': 'sm', 'h-[var(--btn-height-md)]': 'md', 'h-[var(--btn-height-lg)]': 'lg', 'h-[var(--btn-height-icon)]': 'icon' };
 
 async function vaoDungThu(page: Page, tab: string) {
-    await page.goto(`/?tab=${tab}`);
+    await vaoApp(page, `/?tab=${tab}`);
     const app = page.locator('[data-app-chrome]:visible').first();
-    // Lần đầu hiện màn đăng nhập; các lần sau (phiên Dùng Thử còn) vào thẳng app — chờ cái nào tới trước.
-    await vaoLoiKiemThu(page);
     await expect(app).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(1500);
 }
@@ -41,7 +40,7 @@ async function doNut(page: Page) {
 test.describe('laptop 1366 (chuột)', () => {
     test.use({ viewport: { width: 1366, height: 900 } });
     test('token = nút thật', async ({ page }) => {
-        await vaoDungThu(page, 'analysis');
+        await vaoDungThu(page, 'check-thuong');
         const tok = await page.evaluate(() => ['xs', 'icon-xs', 'sm', 'md', 'lg', 'icon'].map(k => getComputedStyle(document.documentElement).getPropertyValue(`--btn-height-${k}`).trim()));
         expect(tok).toEqual(['24px', '24px', '32px', '36px', '44px', '36px']); // icon laptop 36 (chủ dự án chốt 2026-10-28); xs/icon-xs 24 (2026-10-29)
         const MONG: Record<string, number> = { xs: 24, 'icon-xs': 24, sm: 32, md: 36, lg: 44, icon: 36, menu: 36 };

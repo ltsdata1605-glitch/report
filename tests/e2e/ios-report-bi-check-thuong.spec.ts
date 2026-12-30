@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { SUMMARY_REALTIME, SUMMARY_LUYKE, COMPETITION_LUYKE } from './helpers/seed';
 import { moCheckThuong, napFileThuong, taoFileThuong } from './helpers/checkThuongNative';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * Report BI và Check thưởng chạy trên khung iPhone CẢM ỨNG (UA iOS, isMobile, hasTouch) với dữ liệu
@@ -57,8 +57,7 @@ const DO = () => {
 const soLanShare = (page: Page) => page.evaluate(() => (window as unknown as { __share: string[] }).__share.length);
 
 async function batDemo(page: Page) {
-    await page.goto('/?tab=analysis');
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, '/?tab=analysis');
     await page.waitForTimeout(2000);
 }
 

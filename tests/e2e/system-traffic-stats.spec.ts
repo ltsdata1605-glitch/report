@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { createSalesXlsx } from './helpers/salesFixture';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * Kiểm chứng RUNTIME cho bản sửa hạn mức Firestore 2026-09-17 mục 6 — `hooks/useSystemTraffic.ts`
@@ -37,14 +36,9 @@ test('thống kê lượt truy cập vẫn hiển thị sau khi gộp 2 lượt 
     // riêng để phân biệt được "code đã chạy tới nơi rồi gặp hạn mức" với "code âm thầm không chạy".
     page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text().slice(0, 200)); });
 
-    // Dòng thống kê nằm trong khối `{showDashboard && ...}` của DashboardView, nên phải NẠP DỮ
-    // LIỆU thật mới render — nếu không trang dừng ở màn hình landing "Dữ liệu phức tạp / Phân tích
-    // siêu tốc". Dùng lại đúng cách nạp của tests/e2e/pivot-table.spec.ts.
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await vaoLoiKiemThu(page);
-    await page.locator('input[type="file"]').first().setInputFiles(createSalesXlsx());
-    await page.locator('[data-modal-overlay]').getByText('Tệp Realtime (Xem nhanh)').click();
-    await expect(page.getByText(/Doanh Thu/i).first()).toBeVisible({ timeout: 45_000 });
+    // Màn Phân tích đã xoá (eb1fa51) — chân trang AppFooter giờ có ở Check thưởng, không cần nạp dữ liệu.
+    await vaoApp(page, '/?tab=check-thuong');
+    await expect(page.locator('footer').first()).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(2000);
 
     // Dòng thống kê nằm trong chân trang AppFooter: "N lượt truy cập • M người đang online"

@@ -1,11 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /** 6 module chủ dự án yêu cầu rà soát (2026-09-26) + 7 màn còn lại của đợt tối ưu iPhone toàn
  *  dự án (2026-09-27) — tên file giữ nguyên để không phá lịch sử/đường dẫn đã dẫn chiếu. */
 const MODULE: { ten: string; tab: string; cho?: RegExp }[] = [
-    { ten: 'Phân tích', tab: 'analysis' },
-    { ten: 'Report BI', tab: 'employees' },
+    // Phân tích, Report BI đã xoá khỏi app (eb1fa51) — mở link cũ là về Check thưởng nên để lại chỉ đo trùng. Phần Thưởng của Report BI còn ở tab Thưởng.
+    { ten: 'Thưởng', tab: 'thuong' },
     { ten: 'Check thưởng', tab: 'check-thuong' },
     { ten: 'Báo cáo', tab: 'reports' },
     { ten: 'Rút gọn Coupon', tab: 'tools-coupon' },
@@ -19,9 +19,7 @@ const MODULE: { ten: string; tab: string; cho?: RegExp }[] = [
 ];
 
 async function batDemo(page: Page) {
-    await page.goto('/?tab=analysis');
-    await page.waitForTimeout(1500);
-    await vaoLoiKiemThu(page); await page.waitForTimeout(2500);
+    await vaoApp(page, '/?tab=check-thuong'); await page.waitForTimeout(2500);
 }
 
 /** Đo trong MỘT khung (trang chính hoặc iframe) */

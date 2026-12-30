@@ -37,6 +37,15 @@ async function inTem(page: Page, loiCanvas: boolean) {
     }, { sps: [SP('1001'), SP('1002'), SP('1003')], caiDat: CAI_DAT, loiCanvas, B: APP_BASE });
 }
 
+// Dev server vừa bật (CI) chưa gom qrcode/jspdf/html2canvas: gặp lần đầu là Vite gom rồi TẢI LẠI TRANG ngay giữa bài ("Importing a module script
+// failed"). Chạy lót một lượt cho Vite gom xong; kết quả lượt lót bỏ qua, các bài dưới kiểm đủ. Bản build gói sẵn nên người dùng không gặp.
+test.beforeAll(async ({ browser }, info) => {
+    const page = await browser.newPage({ baseURL: info.project.use.baseURL });
+    await page.goto('/');
+    await inTem(page, false).catch(() => undefined);
+    await page.close();
+});
+
 test('iPhone: PDF là Blob URL, xem trước trong iframe không bị CSP chặn', async ({ page }) => {
     test.setTimeout(90000);
     const viPham: string[] = [];

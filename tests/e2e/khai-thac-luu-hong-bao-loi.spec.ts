@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { moMucCongCu } from './helpers/dock';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * Audit D11 (2026-10-08): Báo cáo khai thác lưu DUY NHẤT trong IndexedDB trên máy. Trước đây thêm khách
@@ -17,9 +17,8 @@ test('thêm khách lúc bộ nhớ đầy: báo lỗi, không báo "Đã thêm",
             return goc.call(this, value, key);
         };
     });
-    await page.goto('/');
-    await vaoLoiKiemThu(page);
-    await moMucCongCu(page, 'Báo cáo'); // Báo cáo nằm trong menu "Công cụ" của dock (19b5dbf1)
+    await vaoApp(page, '/');
+    await moMucCongCu(page, 'Báo cáo khai thác'); // Báo cáo nằm trong menu "Công cụ" của dock (19b5dbf1)
     await page.getByRole('button', { name: /^Khách hàng/ }).click();
 
     await page.evaluate(() => { (window as unknown as { __dayBoNho: boolean }).__dayBoNho = true; });

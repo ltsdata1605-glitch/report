@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { khamPhaModal, doLopMoBang, type KetQuaModal } from './helpers/modalExplorer';
 import { createSalesXlsx, TEST_EMPLOYEE } from './helpers/salesFixture';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * CHUẨN HOÁ ICON — audit icon BÊN TRONG MODAL (2026-10-07).
@@ -15,8 +15,8 @@ import { vaoLoiKiemThu } from './helpers/loiKiemThu';
  *   - `phan-tich`: Phân Tích có dữ liệu bán hàng giả (nhiều modal chỉ hiện khi có dữ liệu) + modal hiệu quả nhân viên;
  *   - `report-bi`: Report BI có dữ liệu thi đua + danh sách nhân viên giả, từng màn con.
  */
-const TABS = ['analysis', 'check-thuong', 'reports', 'settings', 'tools-tax', 'tools-coupon',
-    'help', 'tools-phanca', 'tools-print-sticker', 'tools-line-bot', 'tools-khai-thac', 'employees'];
+const TABS = ['thuong', 'check-thuong', 'reports', 'settings', 'tools-tax', 'tools-coupon',
+    'help', 'tools-phanca', 'tools-print-sticker', 'tools-line-bot', 'tools-khai-thac'];
 
 const MAN = [['điện thoại 390', 390], ['laptop 1366', 1366]] as const;
 
@@ -61,8 +61,7 @@ for (const [label, width] of MAN) {
         test.setTimeout(2_400_000);
         chanTacDungPhu(page);
         await page.setViewportSize({ width, height: 900 });
-        await page.goto('/?tab=analysis');
-        await vaoLoiKiemThu(page);
+        await vaoApp(page, '/?tab=check-thuong');
         await page.waitForTimeout(2500);
         const ketQua: KetQuaModal = {};
         for (const tab of TABS) {
@@ -78,8 +77,7 @@ for (const [label, width] of MAN) {
         test.setTimeout(2_400_000);
         chanTacDungPhu(page);
         await page.setViewportSize({ width, height: 900 });
-        await page.goto('/');
-        await vaoLoiKiemThu(page);
+        await vaoApp(page, '/');
         await page.locator('input[type="file"]').first().setInputFiles(createSalesXlsx());
         await page.locator('[data-modal-overlay]').getByText('Tệp Realtime (Xem nhanh)').click();
         await expect(page.getByText(/Doanh Thu/i).first()).toBeVisible({ timeout: 45_000 });
@@ -112,8 +110,7 @@ for (const [label, width] of MAN) {
         test.setTimeout(2_400_000);
         chanTacDungPhu(page);
         await page.setViewportSize({ width, height: 900 });
-        await page.goto('/?tab=employees');
-        await vaoLoiKiemThu(page);
+        await vaoApp(page, '/?tab=employees');
         await page.waitForTimeout(2500);
         await page.evaluate(async () => {
             const nv = {

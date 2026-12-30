@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openReportBi, pasteIntoTile, seedAnalysisEmployees, TILE, SUMMARY_REALTIME, SUMMARY_LUYKE, TEST_SUPERMARKET } from './helpers/seed';
+import { gieoKhoGia, vaoApp } from './helpers/phienGia';
+import { TEST_SUPERMARKET } from './helpers/seed';
+import { formatEmployeeName } from '../../features/bi-dashboard/utils/nhanVienHelpers';
 
 /** safeName của TEST_SUPERMARKET theo shortenSupermarketName(): "99 Hùng Vương" -> "Hùng Vương". */
 const SAFE_NAME = 'Hùng Vương';
@@ -42,55 +44,23 @@ const COMPARE_STORE = {
     updatedAt: '09:00:00 22/9/2026',
 };
 
-/** Ghi thẳng vào IndexedDB BI_HUB_DATABASE_V2/settings (key có prefix "bi_") rồi bắn event
- *  `indexeddb-change` y như utils/db.ts để hook đang mount tự tải lại. */
-async function seedBiKeys(page: Page, entries: { key: string; value: unknown }[]) {
-    await page.evaluate(async (items) => {
-        const db = await new Promise<IDBDatabase>((resolve, reject) => {
-            const req = indexedDB.open('BI_HUB_DATABASE_V2');
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error);
-        });
-        await new Promise<void>((resolve, reject) => {
-            const tx = db.transaction(['settings'], 'readwrite');
-            const store = tx.objectStore('settings');
-            items.forEach(({ key, value }) => store.put(value, `bi_${key}`));
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
-        });
-        db.close();
-        items.forEach(({ key }) => window.dispatchEvent(new CustomEvent('indexeddb-change', { detail: { key } })));
-    }, entries);
-}
-
-async function openBonusTab(page: Page) {
-    await page.getByRole('button', { name: /Nhân viên/i }).first().click();
-    await page.waitForTimeout(1200);
-    // Nhãn tab hiển thị UPPERCASE do CSS — DOM là "Thưởng"; tránh trùng "Check thưởng" ở sidebar.
-    const tab = page.locator('button', { hasText: /^Thưởng$/ }).first();
-    await tab.click();
-    await page.waitForTimeout(800);
-}
-
-test.describe('Report BI › Thưởng — menu chế độ xem + So sánh cùng kỳ', () => {
+// Report BI đã xoá (eb1fa51, 2026-11-14), phần Thưởng của nó thành tab riêng → từ 2026-12-30 mở thẳng tab Thưởng.
+test.describe('Thưởng — menu chế độ xem + So sánh cùng kỳ', () => {
     test.beforeEach(async ({ page }) => {
-        await openReportBi(page);
-        await page.getByRole('button', { name: 'Cập nhật', exact: true }).first().click();
-        await page.waitForTimeout(800);
-        await pasteIntoTile(page, TILE.DOANH_THU_REALTIME, SUMMARY_REALTIME);
-        await pasteIntoTile(page, TILE.DOANH_THU_LUYKE, SUMMARY_LUYKE);
-        await seedBiKeys(page, [
-            { key: `config-${SAFE_NAME}-danhsach`, value: DANH_SACH },
-            { key: `bonus-compare-${SAFE_NAME}`, value: COMPARE_STORE },
-            { key: 'nhanvien-active-supermarkets', value: [TEST_SUPERMARKET] },
-        ]);
-        // Nhân viên chặn khi chưa có danh sách chuẩn từ Phân Tích (3384f2b) — nạp đúng 3 NV của DANH_SACH.
-        await seedAnalysisEmployees(page, [
-            { id: '111395', name: 'Chí Tâm', department: 'BP ĐIỆN MÁY' },
-            { id: '17952', name: 'Mỹ Hương', department: 'BP ĐIỆN MÁY' },
-            { id: '107617', name: 'Anh Nhân', department: 'BP ĐIỆN MÁY' },
-        ]);
-        await openBonusTab(page);
+        await vaoApp(page, '/?tab=thuong');
+        // Tab Thưởng chặn khi chưa có danh sách nhân viên (3384f2b) — nạp đúng 3 NV của DANH_SACH.
+        const employees = [['111395', 'Chí Tâm'], ['17952', 'Mỹ Hương'], ['107617', 'Anh Nhân']].map(([id, ten]) => ({
+            id, name: formatEmployeeName(`${id} - ${ten}`), originalName: `${id} - ${ten}`, department: 'BP ĐIỆN MÁY',
+        }));
+        const ds = { updatedAt: Date.now(), totalCount: employees.length, employees };
+        await gieoKhoGia(page, {
+            'bi_updater-custom-supermarkets': [TEST_SUPERMARKET],
+            [`bi_config-${SAFE_NAME}-danhsach`]: DANH_SACH,
+            [`bi_bonus-compare-${SAFE_NAME}`]: COMPARE_STORE,
+            'bi_nhanvien-active-supermarkets': [TEST_SUPERMARKET],
+            'analysis-employees-list': ds,
+            'bi_analysis-employees-list': ds,
+        });
         await expect(page.getByText(/Hiệu suất làm việc/i).first()).toBeVisible({ timeout: 15_000 });
     });
 

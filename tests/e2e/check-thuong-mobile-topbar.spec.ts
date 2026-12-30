@@ -24,7 +24,7 @@ test('Check thưởng mobile topbar: các nút nhỏ gọn nằm trên thanh Bar
     // 2. Đủ nút trên thanh
     const topbar = page.locator('[data-app-chrome="topbar"]');
     await expect(topbarActions.getByRole('button', { name: /tra cứu/i })).toBeVisible();
-    await expect(topbarActions.getByRole('button', { name: /top/i })).toBeVisible();
+    await expect(topbarActions.getByRole('button', { name: 'Top thưởng', exact: true })).toBeVisible();
     await expect(topbar.getByTitle(/tải file khác/i)).toBeVisible();
     await expect(topbar.getByTitle(/Đồng bộ dữ liệu từ Đám Mây/i)).toHaveCount(0); // Đã bỏ icon đám mây trên topbar mobile theo yêu cầu
     await page.evaluate(() => document.querySelectorAll('[data-toast], [data-sonner-toast], [role="status"], [class*="toast"]').forEach(e => e.remove()));

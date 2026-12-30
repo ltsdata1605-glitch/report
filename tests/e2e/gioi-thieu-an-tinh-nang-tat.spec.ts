@@ -1,13 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * 2026-10-30: trang Giới thiệu — bỏ mục "Dữ liệu và quyền riêng tư" và đoạn mô tả đầu trang; phân hệ đã TẮT trong Quản lý Bật/Tắt
  * thì ẩn dòng của nó (các dòng còn lại vẫn hiện).
  */
 async function moGioiThieu(page: Page, features: Record<string, boolean>) {
-    await page.goto('/');
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, '/');
     await page.evaluate(f => localStorage.setItem('ycx_system_menu_config_v1', JSON.stringify({ features: f, updatedAt: new Date().toISOString() })), features);
     await page.goto('/?tab=help');
     await expect(page.getByText('Phân hệ', { exact: true })).toBeVisible({ timeout: 30_000 });

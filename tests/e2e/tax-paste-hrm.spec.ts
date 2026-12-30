@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * Nhập liệu bằng CÁCH DÁN TEXT từ HRM (chủ dự án yêu cầu 2026-09-23): bấm vào ô là tự dán,
@@ -14,8 +14,7 @@ const day5BText = readFileSync('tests/fixtures/hrm-luong-ngay5-b.txt', 'utf8');
 const day20MultiCkText = readFileSync('tests/fixtures/hrm-thuong-ngay20-nhieu-dot-ck.txt', 'utf8');
 
 const openTax = async (page: import('@playwright/test').Page) => {
-    await page.goto('/?tab=tools-tax');
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, '/?tab=tools-tax');
     await expect(page.getByTestId('paste-day5')).toBeVisible({ timeout: 30_000 });
 };
 

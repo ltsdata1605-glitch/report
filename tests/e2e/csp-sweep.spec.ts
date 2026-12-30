@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * Lưới an toàn CHO CHÍNH CSP — sinh ra vì CSP trong index.html đã chặn nhầm thứ đang dùng
@@ -18,7 +18,7 @@ import { vaoLoiKiemThu } from './helpers/loiKiemThu';
  * chưa gọi AI). Vi phạm phát sinh trong các luồng đó cần test riêng.
  */
 const TABS = [
-    'analysis', 'check-thuong', 'employees', 'tools-print-sticker',
+    'check-thuong', 'thuong', 'tools-print-sticker',
     'tools-phanca', 'tools-coupon', 'tools-tax',
     'settings', 'help',
 ];
@@ -34,8 +34,7 @@ test('mở mọi tab: không có vi phạm CSP nào', async ({ page }) => {
         });
     });
 
-    await page.goto('/');
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, '/');
     await page.waitForTimeout(1500);
 
     const all: string[] = [];

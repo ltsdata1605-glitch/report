@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fileNhanVien } from './helpers/phanCaFixture';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * Hành trình Phân ca qua GIAO DIỆN (2026-10-28, audit V6 việc 4 — trước đó user-journey-matrix ghi NOT_COVERED: logic có unit test
@@ -11,8 +11,7 @@ import { vaoLoiKiemThu } from './helpers/loiKiemThu';
 async function hanhTrinh(page: Page) {
     const loi: string[] = [];
     page.on('pageerror', e => loi.push(e.message));
-    await page.goto('/?tab=tools-phanca');
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, '/?tab=tools-phanca');
     await expect(page.getByRole('button', { name: 'Tạo lịch' })).toBeVisible({ timeout: 30_000 });
 
     await page.locator('input[type="file"]').first().setInputFiles(fileNhanVien());

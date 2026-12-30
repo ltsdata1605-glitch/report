@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { DB_NGUOI_GIA, vaoApp } from './helpers/phienGia';
 
 const EMPLOYEES_TSV = [
     'BP ALL IN ONE - DMX\t\t',
@@ -16,16 +17,11 @@ const BONUS_OBJ = {
 test.describe('Verify Thin Vertical Borders on Bonus Table', () => {
     test.use({ viewport: { width: 500, height: 900 }, isMobile: true, hasTouch: true });
 
-    test('Đường kẻ dọc giữa Nhân viên - Doanh thu - Thưởng mỏng 1px', async ({ page }) => {
-        await page.addInitScript(() => {
-            sessionStorage.setItem('ycx_demo_mode', 'true');
-            localStorage.setItem('ycx_demo_mode', 'true');
-        });
-
-        await page.goto('/?tab=employees&view=employee'); // view hợp lệ: employee (bonus không phải view — rơi về Tổng quan trống)
-        await page.evaluate(async ({ bonus, tsv }) => {
+    test('Đường kẻ dọc giữa Nhân viên - Thưởng mỏng 1px', async ({ page }) => {
+        await vaoApp(page, '/?tab=thuong'); // Report BI đã xoá (eb1fa51), bảng Thưởng của nó thành tab riêng
+        await page.evaluate(async ({ bonus, tsv, kho }) => {
             const db = await new Promise<IDBDatabase>((res, rej) => {
-                const r = indexedDB.open('BI_HUB_DATABASE_V2');
+                const r = indexedDB.open(kho);
                 r.onsuccess = () => res(r.result);
                 r.onerror = () => rej(r.error);
             });
@@ -53,29 +49,21 @@ test.describe('Verify Thin Vertical Borders on Bonus Table', () => {
                 tx.onerror = () => rej(tx.error);
             });
             db.close();
-        }, { bonus: BONUS_OBJ, tsv: EMPLOYEES_TSV });
+        }, { bonus: BONUS_OBJ, tsv: EMPLOYEES_TSV, kho: DB_NGUOI_GIA });
 
         await page.reload();
 
-        // Click tab Thưởng nếu cần
-        // Chỉ tìm trong <main>: bộ chọn cũ khớp cả nút "Check thưởng" ở thanh tab dưới → bấm nhầm sang màn Check thưởng (đỏ cả trên
-        // chính commit tạo bài, f33b3462).
-        // CHỜ THẬT (2026-10-27): `isVisible({ timeout })` không chờ — máy bận (CI chạy cả bộ 1 luồng) chưa kịp vẽ tab là bỏ qua bước
-        // bấm, ở lại tab Doanh thu → không có bảng Thưởng (đỏ mọi lượt e2e-toan-bo 22–27/10).
-        const bonusTabBtn = page.locator('main').locator('button[title*="Thưởng"], button[aria-label*="Thưởng"], button:has-text("Thưởng")').first();
-        await expect(bonusTabBtn, 'tab Thưởng của Report BI › Nhân viên').toBeVisible({ timeout: 30_000 });
-        await bonusTabBtn.click();
-
         // Bảng compact-export-table
         const table = page.locator('table.compact-export-table').first();
-        await expect(table).toBeVisible({ timeout: 15_000 });
+        await expect(table).toBeVisible({ timeout: 30_000 });
 
-        // 1. Kiểm tra header DTQĐ có border-left-width là 1px (không phải 2px)
-        const thDtqd = table.locator('th:has-text("DTQĐ")').first();
-        await expect(thDtqd).toBeVisible();
-        const thDtqdBorder = await thDtqd.evaluate((el) => window.getComputedStyle(el).borderLeftWidth);
-        console.log('thDtqd borderLeftWidth:', thDtqdBorder);
-        expect(thDtqdBorder, 'Đường kẻ dọc DTQĐ phải là 1px mỏng').toBe('1px');
+        // 1. Tab Thưởng không có cột doanh thu (51e7c79) nên không còn header DTQĐ: đường kẻ đầu tiên sau tên giờ là nhóm "Thưởng"
+        await expect(table.locator('th:has-text("DTQĐ")')).toHaveCount(0);
+        const thNhom = table.locator('thead tr').first().locator('th').nth(1);
+        await expect(thNhom).toHaveText(/Thưởng/i);
+        const thNhomBorder = await thNhom.evaluate((el) => window.getComputedStyle(el).borderLeftWidth);
+        console.log('thNhom borderLeftWidth:', thNhomBorder);
+        expect(thNhomBorder, 'Đường kẻ dọc nhóm Thưởng phải là 1px mỏng').toBe('1px');
 
         // 2. Kiểm tra header ERP có border-left-width là 1px
         const thErp = table.locator('th:has-text("ERP")').first();
@@ -85,10 +73,10 @@ test.describe('Verify Thin Vertical Borders on Bonus Table', () => {
         expect(thErpBorder, 'Đường kẻ dọc ERP phải là 1px mỏng').toBe('1px');
 
         // 3. Kiểm tra cell td của dòng dữ liệu nhân viên
-        const tdDtqd = table.locator('tbody tr td:nth-child(2)').first();
-        const tdBorder = await tdDtqd.evaluate((el) => window.getComputedStyle(el).borderLeftWidth);
-        console.log('tdDtqd borderLeftWidth:', tdBorder);
-        expect(tdBorder, 'Cell DTQĐ dòng nhân viên phải có border-left 1px').toBe('1px');
+        const tdDau = table.locator('tbody tr td:nth-child(2)').first();
+        const tdBorder = await tdDau.evaluate((el) => window.getComputedStyle(el).borderLeftWidth);
+        console.log('tdDau borderLeftWidth:', tdBorder);
+        expect(tdBorder, 'Ô số đầu tiên của dòng nhân viên phải có border-left 1px').toBe('1px');
 
         // 4. Chụp ảnh lại màn hình bảng để xác thực trực quan
         const screenshotPath = test.info().outputPath('duong-ke-doc-mong-lai.png'); // thư mục máy Mac cũ không có trên CI

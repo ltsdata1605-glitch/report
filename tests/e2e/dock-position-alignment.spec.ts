@@ -1,12 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 test('Verify right auto dock is aligned at top-[72px] with left sidebar menu', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
-    
-    // Đăng nhập chế độ dùng thử
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, '/');
     await page.waitForTimeout(2500);
 
     const leftSidebar = page.locator('[data-testid="desktop-nav-menu"]');

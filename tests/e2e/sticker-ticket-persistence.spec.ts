@@ -1,13 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 test('sticker: chỉnh sửa phiếu rút thăm, khởi động lại không bị mất và lịch sử khôi phục đầy đủ', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 800 });
-    await page.goto('/?tab=tools-print-sticker&sub=draw');
-    await page.waitForTimeout(2000);
-
-    // Kích hoạt dùng thử nếu gặp màn đăng nhập
-    await vaoLoiKiemThu(page);
+    await vaoApp(page, '/?tab=tools-print-sticker&sub=draw');
     await page.waitForTimeout(2000);
 
     // Xác nhận đã vào màn hình In Sticker chế độ Phiếu

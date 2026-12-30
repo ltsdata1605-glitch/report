@@ -9941,3 +9941,70 @@ nhiều bài trong số đó đỏ vì MÀN KHÔNG CÒN, đổi cách vào app c
 4. Bài bắt được lỗi thật của app → để đỏ, ghi lý do, không thêm vào danh sách miễn trừ.
 5. Các spec mở `sub=event` + `gd7-mini-app`: chưa đụng, chờ chủ dự án quyết về `StickerEventApp.tsx`.
 
+### Danh sách spec bị ảnh hưởng (đo 2026-12-30: 123 file, 35 file trong check.yml)
+
+101 file (27 trong `check.yml`) gọi thẳng lối vào cũ; thêm 22 file (8 trong `check.yml`) dính gián tiếp qua helper.
+
+**A. Đã chuyển — trong `check.yml`** (số bài xanh / tổng, Chromium):
+- Xanh hết: check-thuong-top-feature 5/5, chuan-thiet-ke-b 1/1, dem-luot-truy-cap 1/1 (+1 bài tài khoản test), gd8-cong-tac-chung 1/1 (harness), hen-gio-bi-va-bo-lo
+  2/2, icon-audit-bi 2/2, iframe-tabs-csp 3/3, line-gui-anh-va-hen-gio 2/2, menu-khac-xoay-ngang 2/2, o-nhap-a17 2/2, tax-qr-and-export 8/8,
+  toast-thong-nhat 4/4.
+- Còn đỏ vì app: apple-tuong-thich 1/2, icon-audit-man-goc 0/2, analysis-only-all-in-one 1/2 (mục "Lỗi thật" dưới).
+- Còn bài của màn đã xoá trong cùng file: gd10-xac-nhan-va-bang 6/7, khung-app-gd4 8/9, bi-mobile-iphone 1/2, ycx-tu-dong-phan-tich 2/6,
+  xuat-hang-loat-dien-thoai-chia-se-mot-lan 1/2, report-bi-gd6 1/5.
+
+**B. Cả file kiểm màn đã xoá (eb1fa51: Phân tích YCX, Report BI) — trong `check.yml`, chờ chủ dự án cho xoá:** bi-auto-luy-ke-dashboard (chạy chung bước với
+bi-sync-luy-ke, làm bước đó đỏ dù bi-sync-luy-ke xanh), bi-auto-sync-xong-dong-modal, bi-chuyen-che-do-khong-sap, bi-competition, bi-competition-bonus-col,
+bi-nhan-vien-theo-sieu-thi, bi-sync-cap-nhat-xong-tu-chay-tiep, luu-du-lieu-ngoai-luong-chinh, phan-tich-gd5, phan-tich-gd5b,
+phan-tich-mo-lanh-khong-cho-cau-hinh, phan-tich-performance-modal, xss-header-sanitization.
+
+**C. `StickerEventApp` — chờ chủ dự án:** gd7-mini-app (trong `check.yml`), sticker-am-thanh-quet, sticker-camera-tat-khi-dong, sticker-firestore-write-rate,
+sticker-nut-va-quet-ma, sticker-toc-do-quet-ma, xuat-anh-hang-loat-ket-qua. Nếu xoá: 30 file / 9.130 dòng chỉ `StickerEventApp` dùng; đụng thêm
+sticker-pdf-dien-thoai (`check.yml`, kiểm `printService.ts` của nhóm này), helpers/modalSizeHarness.tsx, unit sticker-session-sync-policy,
+sticker-upload-timeout, fileParser, printServiceTem.
+
+**D. Đã chuyển — ngoài `check.yml`, xanh hết:** bi-bonus-compare, check-thuong-export-icons-standard, check-thuong-iphone-khong-cat, check-thuong-luu-du-lieu,
+check-thuong-ranking-modal-export, chieu-cao-nut, csp-sweep, css-pham-vi-va-vung-cham, dock-position-alignment, duong-ke-doc-mong, gioi-thieu-an-tinh-nang-tat,
+icon-dieu-huong, khai-thac-thanh-day-iphone, liquid-glass-khung, menu-cong-cu-thay-the, menu-quyen-xem-vai-tro, mobile-iphone-6-module, more-sheet-bao-cao,
+o-nhap-va-dai-chon-iphone, pending-approvals-poll-rate, phan-ca-hanh-trinh, phan-ca-nhan-vien-theo-ngay, sticker-nen-phieu-duong-dan-con,
+sticker-ticket-persistence, system-traffic-stats, tab-chuc-nang-da-xoa, tax-api-key-fallback, tax-iphone-khong-cat-chu, tax-paste-hrm,
+tinh-nang-tat-chuyen-bao-cao, ui-dung-chung-dot-2.
+
+**E. Vào được app nhưng còn đỏ vì giao diện đổi sau đó (không phải do lối vào), ngoài `check.yml`:**
+- khai-thac 2/4, khai-thac-luu-hong-bao-loi 0/1: 2f65905 bỏ `data-testid="lead-row"`, đổi "= 8.5" → "= 8.5 Tr".
+- login-view-redesign 2/17, man-khoi-dong-dong 1/4: f49389b giấu nút Google sau 7 lần bấm.
+- check-thuong-mobile-topbar 2/3, ios-report-bi-check-thuong (bài Check thưởng): cùng lỗi tràn thanh trên ở mục "Lỗi thật".
+- icon-audit-modal: 2 bài "dùng thử" quét các tab còn sống — laptop xanh, điện thoại 390 đỏ vì icon "Báo cáo ngay" 16px trong Báo cáo khai thác (mục "Lỗi thật"
+  số 2); 4 bài còn lại kiểm Phân tích / Report BI đã xoá.
+- mo-lai-app-dung-cho-cu 4/5, navigation-material 1/3, tang-toc-gd2 3/5: các bài còn lại trong file kiểm màn đã xoá.
+
+**F. Cả file kiểm màn / menu đã xoá, ngoài `check.yml` (để nguyên):** analysis-employees-sync, anh-bi-mat-do-a20, anh-man-chao-a22,
+audit-xuat-anh-phan-tich-mobile-laptop, bang-iphone-ghim-cot-vien-mo, bi-bo-loc-trong-trang-iphone, bi-competition-export-fit, bi-deep-link-khong-vong-lap,
+bi-import-employees-button, bi-manual-cloud-sync, bi-nhan-vien-moi-tab-tu-phan-tich, chi-tiet-kho-cau-hinh-cot-hong, h2h-crud-action-menu, icon-thanh-cong-cu-bi,
+khoang-trong-thua-fix, kpi-style-real-user, nhom-thi-dua-fit-screen, nut-toolbar-chuan, perf-apple, perf-nap-du-lieu-lon, phan-tich-mat-mang-cau-hinh,
+quy-thoi-gian-redesign, real-data, real-data-config, registry-luu-hong-khong-mat-du-lieu, report-bi-auto-export, sidebar-hover-flyout (menu "Công cụ" bỏ ở
+8fc0db1), so-sanh-thi-dua-fit-screen, table-rules, taste-apple-style-real-user, test-warehouse-auto-save, ui-baseline, worker-phan-tich-tu-khoi-phuc.
+
+**G. Cần hồ sơ Chrome dữ liệu thật trên máy chủ dự án hoặc chạy tay (`AUDIT_IPHONE=1`) — chưa chạy được ở đây, để nguyên:** audit-iphone-toan-du-an,
+audit-network-isolation, check-thuong-analysis-filter-reset, check-thuong-native, desktop-menu-toggle, header-consistency-all-views, header-group, user-management-tab-counts.
+
+Cần tài khoản test: chỉ bài thứ hai của dem-luot-truy-cap (đã có sẵn `customTokenLogin.ts`, tự bỏ qua khi thiếu khoá).
+
+### Phép kiểm mất theo màn đã xoá (ghi ra để chủ dự án biết, không phải nới lỏng)
+- bi-mobile-iphone bài 1: phần đo tab "Siêu thị" của Report BI (màn đã xoá); phần "Nhân viên › Thưởng" chuyển sang tab Thưởng, giữ nguyên các phép kiểm.
+- liquid-glass-khung: phép kiểm AUD-002 "không tự chụp ảnh Chi Tiết Theo Kho" (bảng này chỉ có ở Phân tích).
+- duong-ke-doc-mong: cột DTQĐ (tab Thưởng ẩn cột doanh thu từ 51e7c79); các vòng lặp quét tab bỏ 2 tab Phân tích, Report BI và thêm tab Thưởng.
+
+### Lỗi thật của app do các bài này bắt được (CHƯA sửa, chờ chủ dự án)
+1. Check thưởng có dữ liệu, iPhone: thanh trên tràn (20px ở 375, 2px ở 393), nút chuông / "Khác" ra ngoài màn — nút thứ ba "Nhóm" thêm ở 0b38df4 (16/11). Kèm ô
+   mã kho vùng chạm < 44px. → apple-tuong-thich (cả WebKit).
+2. Báo cáo khai thác: icon "Thêm mục" cỡ `sm` (16px điện thoại / 14px laptop), chuẩn là `md` (2f65905, 08/11); điện thoại thêm icon thanh đáy (xem
+   trước 14px, nút Báo cáo 16px). → icon-audit-man-goc.
+3. Tab Thưởng nạp danh sách nhân viên: vẫn chỉ giữ BP All In One nhưng không còn báo "bỏ qua N người của bộ phận nào". → analysis-only-all-in-one bài 2.
+
+### Đỏ sẵn có trong `check.yml`, không do lối vào — đã sửa ở phía test
+- sticker-pdf-dien-thoai (WebKit, đỏ mọi lượt CI): dev server mới bật chưa gom jspdf/html2canvas nên Vite tải lại trang giữa bài → chạy lót một lượt trước.
+- bi-auto-sync-modal-tien-trinh (chập chờn): chờ hộp thoại nhận focus rồi mới bấm Esc.
+- mobile-settings-compact: danh sách mục theo màn hiện tại ("Ngành hàng" gỡ ở aaa1d73).
+- Job `check`: còn 3 unit test S06 `mark-used` (đã ghi ở mục "Gỡ nốt phần Event…", chờ quyết).
+

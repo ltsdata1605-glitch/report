@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
 
 /**
  * Đếm số lần app THẬT gọi Cloud Function `listManagedUsers` — bản sửa hạn mức Firestore
@@ -21,7 +20,8 @@ import { vaoLoiKiemThu } from './helpers/loiKiemThu';
  */
 test.setTimeout(240000);
 
-test('chế độ Dùng Thử không gọi listManagedUsers, và không có lỗi runtime', async ({ page }) => {
+// Chế độ Dùng Thử đã xoá khỏi app (a33c5ae → f47b3d4); trạng thái "không có tài khoản" còn lại là màn đăng nhập.
+test('chưa đăng nhập: không gọi listManagedUsers, và không có lỗi runtime', async ({ page }) => {
     const calls: string[] = [];
     const pageErrors: string[] = [];
 
@@ -33,9 +33,7 @@ test('chế độ Dùng Thử không gọi listManagedUsers, và không có lỗ
     });
 
     await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(4000);
-
-    await vaoLoiKiemThu(page);
+    await expect(page.getByTestId('login-view')).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(5000);
 
     // Ngồi im 150s — dài hơn 1 chu kỳ poll mới (120s) và hơn 3 chu kỳ cũ (45s).
@@ -48,6 +46,6 @@ test('chế độ Dùng Thử không gọi listManagedUsers, và không có lỗ
     await page.screenshot({ path: 'test-results/pending-approvals-poll.png', fullPage: true });
 
     expect(pageErrors.filter(m => !/quota|resource-exhausted|Quota/i.test(m))).toEqual([]);
-    // Chế độ Dùng Thử phải không gọi gì cả.
+    // Không có tài khoản thì phải không gọi gì cả.
     expect(calls.length).toBe(0);
 });

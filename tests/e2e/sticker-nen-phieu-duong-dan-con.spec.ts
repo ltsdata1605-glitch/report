@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { APP_BASE } from './helpers/appBase';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { vaoApp } from './helpers/phienGia';
 
 /**
  * 2026-11-14: app chạy dưới đường dẫn con `/report/` (vite `base`). Nền phiếu In Sticker từng gọi '/frame/…' thẳng trong
@@ -23,9 +23,8 @@ const duongDanNen = (bg: string) => {
 };
 
 async function moInSticker(page: Page, sub: string) {
-    await page.goto(`${BASE}?tab=tools-print-sticker&sub=${sub}`);
+    await vaoApp(page, `${BASE}?tab=tools-print-sticker&sub=${sub}`);
     const phieu = page.locator('#print-section .sticker-container').first();
-    await vaoLoiKiemThu(page);
     await expect(phieu).toBeVisible({ timeout: 30_000 });
 }
 
