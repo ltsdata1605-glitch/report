@@ -1,3 +1,6 @@
+> **ĐÃ GỠ 2026-12-30** (chủ dự án không dùng phòng chat `/room-pmh` nữa). Tài liệu dưới đây chỉ còn giá trị lịch sử — xem
+> `implementation_plan.md` mục "Gỡ relay phòng chat /room-pmh".
+
 # PMH Relay — Bot LINE ↔ admintnb.com qua trình duyệt
 
 ## Luồng hoạt động

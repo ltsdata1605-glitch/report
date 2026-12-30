@@ -8,6 +8,5 @@ export { stickerRegister, stickerResolveSession, stickerAdminUpdateUser, sticker
 export { lineBotWebhook } from './lineBotWebhook';
 export { lineBotFindWarehouseBot } from './lineBotScope';
 export { lineBotUserSchedules } from './lineBotScheduler';
-export { pmhRelayPoll, pmhRelayComplete } from './pmhRelay';
 
 export { pwaHandoffStore, pwaHandoffClaim } from './pwaHandoff';

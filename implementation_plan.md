@@ -9874,3 +9874,23 @@ NGUYÊN). Bảng từng NV tô đỏ theo các số đó → Nam nào cũng đ�
   thì ô ghi "không thể với quy tắc này" và KHÔNG mời "Đều từng người" (bản trước ghi "không thể với “Nam = Nữ”", gợi ý đổi ưu tiên vô
   ích); (2) phán quyết giữ nguyên đối tượng giữa các lần vẽ (thanh Mục tiêu là React.memo); (3) bộ lọc bộ phận "all" = mọi bộ phận.
   Thêm e2e 40/40. e2e harness Phân Ca 8/8 Chromium + 8/8 WebKit.
+
+## Gỡ relay phòng chat /room-pmh — admintnb.com chỉ còn nhận form từ app Nhắc việc (2026-12-30, chủ dự án "Không dùng nữa")
+
+Hiện trạng: app Nhắc việc (repo appnhacviec) lấy mã PMH qua form mới `admintnb.com/pmh`, giãn cách 60 giây giữa hai lần. Repo này còn 2
+đường gửi vào phòng chat cũ `/room-pmh`, cùng nằm trong `tnb-pmh-auto-lay-ma.user.js`: chế độ Bot LINE (poll 2 s, gửi cách 2 s) và nút
+"Chạy lấy mã" dán tay (mặc định 2 s, chỉnh được xuống 0,5 s). Chạy chung một máy là vượt nhịp 60 giây.
+
+### Thiết kế
+1. Userscript v2.0: bỏ `@match /room-pmh`, bảng dán form, chế độ Bot LINE; bỏ `@connect` và quyền GM_xmlhttpRequest/GM_setClipboard. GIỮ
+   NGUYÊN phần `/data` tự điền mã bảo mật. GIỮ `@name`/`@namespace`/tên file: Tampermonkey nhận diện script theo các giá trị này — đổi là
+   máy đã cài coi như script khác, bản cũ vẫn nằm đó và vẫn gửi.
+2. Máy chủ: xoá `functions/src/pmhRelay.ts` (`pmhRelayPoll`, `pmhRelayComplete`, `enqueuePmhRelay`), nhánh `allow('pmhRelay')` ở webhook, cờ
+   `pmhRelay` ở `groupFeatureHelper`, `findBotUidByRelayToken`. Nhóm từng bật cờ này: form xin PMH đi tiếp vào nhánh cấp mã từ kho (cờ
+   `issueCoupon`) như mọi nhóm khác.
+3. GIỮ `pmhRelayToken` trong `SECRET_KEYS` và `botSecretKeys()` của rules: giá trị cũ có thể còn trong DB, bỏ ra là client ghi/đọc lại được.
+   Không xoá dữ liệu `pmh_relay_queue` (không còn code nào đọc; client vốn không có quyền).
+4. Test: `tests/unit/tnb-khong-gui-form.test.ts` (chặn quay lại) + `tests/e2e/tnb-pmh-userscript.spec.ts` viết lại (máy từng bật Bot mở
+   `/room-pmh`: không gửi, không poll, không bảng). Bỏ `audit-gd2e-pmh-relay` (D18) vì hàm không còn.
+5. Triển khai: máy chủ TRƯỚC (`npm run deploy:functions`, đồng ý xoá 2 hàm `pmhRelayPoll`/`pmhRelayComplete`) → bản userscript cũ chưa kịp cập nhật
+   cũng hết việc để gửi; rồi mới đưa web lên gh-pages.

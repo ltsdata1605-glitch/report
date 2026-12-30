@@ -7,6 +7,9 @@ import { splitKhos } from './lineBotScope';
  * `channelAccessToken`, `channelSecret`, `pmhRelayToken` KHÔNG còn nằm trong `line_bots/{uid}` (mọi manager
  * cùng Kho đọc được document đó) mà ở `line_bot_secrets/{uid}` — rules khoá hẳn với client, chỉ Admin SDK đọc.
  *
+ * `pmhRelayToken`: relay phòng chat admintnb đã gỡ (2026-12-30), không còn nơi dùng — VẪN giữ trong danh sách này và
+ * trong `botSecretKeys()` của firestore.rules để giá trị cũ còn trong DB không lộ ra client.
+ *
  * Giai đoạn chuyển tiếp: nếu chưa có document bí mật thì dùng field cũ trong `line_bots` (đọc có dự phòng).
  */
 export const BOT_SECRETS_COL = 'line_bot_secrets';
@@ -31,14 +34,6 @@ export async function botsWithSecrets<T extends { id: string; data(): Data | und
     docs: T[],
 ): Promise<Array<{ doc: T; config: Data }>> {
     return Promise.all(docs.map(async (doc) => ({ doc, config: await withSecrets(doc.id, doc.data()) })));
-}
-
-/** Tìm uid bot theo pmhRelayToken (ưu tiên document bí mật, dự phòng field cũ). */
-export async function findBotUidByRelayToken(token: string): Promise<string | null> {
-    const s = await db.collection(BOT_SECRETS_COL).where('pmhRelayToken', '==', token).limit(1).get();
-    if (!s.empty) return s.docs[0].id;
-    const legacy = await db.collection('line_bots').where('pmhRelayToken', '==', token).limit(1).get();
-    return legacy.empty ? null : legacy.docs[0].id;
 }
 
 export interface BotCaller { uid: string; role?: string; departmentId?: unknown }

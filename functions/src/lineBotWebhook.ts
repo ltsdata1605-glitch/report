@@ -12,7 +12,6 @@ import { isStrictPmhRequestForm } from './pmhForm';
 import { extractBareCouponCode, buildCouponStatusReply } from './couponLookup';
 import { getGroupFeatures, type GroupFeatures, type GroupFeatureKey } from './groupFeatureHelper';
 import { allocatePmhSequence, formatPmhLabel, couponKind } from './pmhSequence';
-import { enqueuePmhRelay } from './pmhRelay';
 import { PMH_SHEET_COUPON_ENABLED, isPmhSheetGroup, looksLikePmhSheetForm, handlePmhSheetCoupon, buildPmhSheetFlexMessage } from './pmhSheetCoupon';
 import { isBlockBelongToUser } from './pmhUserMatch';
 import { laIdDocHopLe } from './firestoreDocId';
@@ -3664,26 +3663,6 @@ export const lineBotWebhook = onRequest(
                         }]);
                         continue;
                     }
-                }
-
-                // PMH Relay: nếu nhóm bật pmhRelay, gửi form sang admintnb.com qua userscript
-                const isPmhForm = isStrictPmhRequestForm(cleanText);
-                if (isPmhForm && allow('pmhRelay')) {
-                    const userProfile = await getLineUserProfile(token, senderUserId, groupId);
-                    await enqueuePmhRelay({
-                        ownerUid: uid,
-                        form: cleanText,
-                        groupId: groupId || '',
-                        senderName: userProfile?.displayName || 'Bạn',
-                        quoteToken: event.message?.quoteToken,
-                        replyToken: replyToken,
-                    });
-                    // KHÔNG gọi replyLineMessage câu "⏳ Đang gửi lấy mã..." ở đây,
-                    // vì gọi reply sẽ làm tiêu tốn mất replyToken duy nhất.
-                    // Giữ nguyên replyToken để khi userscript (admintnb.com) lấy xong mã PMH,
-                    // Cloud Function pmhRelayComplete sẽ dùng replyToken này để trả thẳng kết quả về nhóm.
-                    // Cách này hoàn toàn MIỄN PHÍ và KHÔNG BAO GIỜ bị lỗi 429 (You have reached your monthly limit) của LINE!
-                    continue;
                 }
 
                 // 4. Kiểm tra form đăng ký PMH — NGHIÊM: phải đúng cấu trúc form (tiêu đề ở dòng đầu +

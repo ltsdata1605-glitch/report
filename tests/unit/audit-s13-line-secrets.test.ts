@@ -39,7 +39,7 @@ vi.mock('../../functions/src/firebaseAdmin', () => ({
 }));
 
 const { lineBotWebhook } = await import('../../functions/src/lineBotWebhook');
-const { withSecrets, canCallerUseBot, findBotUidByRelayToken } = await import('../../functions/src/lineBotSecrets');
+const { withSecrets, canCallerUseBot } = await import('../../functions/src/lineBotSecrets');
 
 async function call(query: Doc, body: Doc = {}, idToken?: string) {
     const out: { status: number; json?: any } = { status: 200 };
@@ -76,12 +76,6 @@ describe('S1 — đọc bí mật có dự phòng', () => {
         store.set('line_bots/old', { channelAccessToken: 'OLD-TOK', channelSecret: 'OLD-SEC' });
         const c = await withSecrets('old', store.get('line_bots/old'));
         expect(c.channelAccessToken).toBe('OLD-TOK');
-    });
-    it('tìm bot theo pmhRelayToken ở cả bí mật lẫn field cũ', async () => {
-        store.set('line_bots/old', { pmhRelayToken: 'RELAY-OLD' });
-        expect(await findBotUidByRelayToken('RELAY-1')).toBe('owner1');
-        expect(await findBotUidByRelayToken('RELAY-OLD')).toBe('old');
-        expect(await findBotUidByRelayToken('khong-co')).toBeNull();
     });
     it('webhook chữ ký đọc Channel secret từ line_bot_secrets', async () => {
         const out = await call({ uid: 'owner1' }, { events: [{ type: 'message' }] });
