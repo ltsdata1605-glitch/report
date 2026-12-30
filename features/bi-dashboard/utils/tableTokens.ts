@@ -9,7 +9,7 @@
  * Nguyên tắc gốc: mỗi pixel dành cho SỐ, không dành cho trang trí. Màu dành cho DỮ LIỆU (ngưỡng
  * đạt/chưa đạt) và cho vạch trạng thái ở mép dòng — KHÔNG dành cho nền tiêu đề.
  *
- * Kiểm chứng tự động: `tests/e2e/table-rules.spec.ts` đo hình học mọi đường kẻ dọc của 4 bảng.
+ * Bài đo hình học 4 bảng (`table-rules.spec.ts`) đã xoá ngày 2026-12-30 cùng màn Report BI; bảng Thưởng còn `duong-ke-doc-mong.spec.ts`.
  */
 
 /** Nền + chữ hàng TIÊU ĐỀ NHÓM (hàng `colSpan` trên cùng). Một tông xám cho mọi nhóm. */

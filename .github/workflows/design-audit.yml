@@ -1,7 +1,7 @@
-# Bài đo icon BÊN TRONG MODAL (tests/e2e/icon-audit-modal.spec.ts) — tự mở từng modal ở 13 tab Chế độ Dùng thử, Phân tích có dữ liệu
-# và Report BI có dữ liệu, trên điện thoại + laptop; đo icon kiểu cũ / lệch tâm / nhỏ hơn chuẩn / vùng chạm < 44px.
+# Bài đo icon BÊN TRONG MODAL (tests/e2e/icon-audit-modal.spec.ts) — tự mở từng modal ở các tab chưa có dữ liệu, rồi ở
+# Thưởng + Check thưởng có dữ liệu, trên điện thoại + laptop; đo icon kiểu cũ / lệch tâm / nhỏ hơn chuẩn / vùng chạm < 44px.
 #
-# VÌ SAO TÁCH RIÊNG (GĐ10 bước 1, 2026-10-15): mỗi bài ~6–13 phút (6 bài) — quá nặng để chạy mỗi lần push. Job e2e của check.yml đã
+# VÌ SAO TÁCH RIÊNG (GĐ10 bước 1, 2026-10-15): mỗi bài ~4–13 phút (4 bài) — quá nặng để chạy mỗi lần push. Job e2e của check.yml đã
 # có 3 bài đo nhanh (chuan-thiet-ke-b, icon-audit-man-goc, icon-audit-bi). Bài này chạy HẰNG ĐÊM + chạy tay khi cần
 # (Actions → design-audit → Run workflow). Trước đây cả 4 bài không chạy tự động ở đâu cả: icon-audit-bi đỏ từ 14/10 mà không ai biết.
 name: design-audit
@@ -21,11 +21,11 @@ jobs:
     timeout-minutes: 75
 
     env:
-      # Server tự dựng ở bước dưới, Playwright bỏ qua khối `webServer`. Chạy trên BẢN BUILD (vite preview), không phải dev server
-      # (2026-10-22): mỗi bài mở lại trang 30+ lần, dev server phục vụ ~330 file mã nguồn rời mỗi lần → đêm 21/10 cả 3 trình duyệt
-      # song song cạn tài nguyên (net::ERR_INSUFFICIENT_RESOURCES → trang trắng, 4/6 bài đỏ) dù cùng bài chạy 1 luồng ở máy dev
-      # vẫn xanh. Bản build ~30 request/lần mở và đúng thứ người dùng nhận.
-      E2E_BASE_URL: http://127.0.0.1:4173
+      # Server tự dựng ở bước dưới, Playwright bỏ qua khối `webServer`. DEV SERVER, không phải bản build (đổi 2026-12-30): spec vào
+      # app bằng phiên giả (tests/e2e/helpers/phienGia.ts), cách đó thay module theo đường dẫn nguồn nên chỉ chạy trên dev server; bản
+      # build bắt đăng nhập thật. Dev server phục vụ ~330 file rời mỗi lần mở trang: đêm 21/10 chạy 3 trình duyệt song song thì cạn tài
+      # nguyên (net::ERR_INSUFFICIENT_RESOURCES → trang trắng), 1 luồng thì không → bước dưới giữ `--workers=1`.
+      E2E_BASE_URL: http://127.0.0.1:5173
       BROWSER: none
 
     steps:
@@ -42,29 +42,27 @@ jobs:
       - name: Cài trình duyệt Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Build + khởi động máy chủ bản build
+      - name: Khởi động dev server
         id: server
         run: |
-          npm run build
-          npx vite preview --port 4173 --strictPort --host 127.0.0.1 > "$RUNNER_TEMP/preview-server.log" 2>&1 &
+          npm run dev > "$RUNNER_TEMP/dev-server.log" 2>&1 &
           for i in $(seq 1 60); do
-            if curl -sf http://127.0.0.1:4173 > /dev/null; then
-              echo "máy chủ bản build sẵn sàng sau khoảng $((i * 2))s"
+            if curl -sf http://127.0.0.1:5173 > /dev/null; then
+              echo "dev server sẵn sàng sau khoảng $((i * 2))s"
               exit 0
             fi
             sleep 2
           done
-          echo "::error::máy chủ bản build KHÔNG lên sau 120s"
-          cat "$RUNNER_TEMP/preview-server.log"
+          echo "::error::dev server KHÔNG lên sau 120s"
+          cat "$RUNNER_TEMP/dev-server.log"
           exit 1
 
-      # 2 luồng song song (3 luồng trên dev server cạn tài nguyên đêm 21/10 — xem env ở trên).
-      - name: 'Icon trong modal (dùng thử, Phân tích, Report BI × điện thoại, laptop)'
-        run: npx playwright test tests/e2e/icon-audit-modal.spec.ts --workers=2 --fully-parallel --output=test-results/icon-audit-modal
+      - name: 'Icon trong modal (chưa có dữ liệu, có dữ liệu × điện thoại, laptop)'
+        run: npx playwright test tests/e2e/icon-audit-modal.spec.ts --workers=1 --output=test-results/icon-audit-modal
 
       - name: Gom log máy chủ
         if: failure()
-        run: cp "$RUNNER_TEMP/preview-server.log" test-results/preview-server.log || true
+        run: cp "$RUNNER_TEMP/dev-server.log" test-results/dev-server.log || true
 
       - name: Lưu báo cáo khi đỏ
         if: failure()

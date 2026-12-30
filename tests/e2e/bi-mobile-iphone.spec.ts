@@ -1,5 +1,4 @@
 import { test, expect, type Page } from '@playwright/test';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
 import { gieoNhanVienGia, vaoApp } from './helpers/phienGia';
 
 /**
@@ -14,47 +13,9 @@ import { gieoNhanVienGia, vaoApp } from './helpers/phienGia';
  *
  * Test này chặn việc quay lại tình trạng đó.
  */
-const ANALYSIS = {
-    updatedAt: Date.now(), totalCount: 3,
-    employees: [
-        { id: '101', name: 'Nguyễn Văn A', originalName: '101 - Nguyễn Văn A', department: 'BP ALL IN ONE - DMX' },
-        { id: '102', name: 'Trần Thị B', originalName: '102 - Trần Thị B', department: 'BP ALL IN ONE - DMX' },
-        { id: '103', name: 'Lê Văn C', originalName: '103 - Lê Văn C', department: 'BP ALL IN ONE - DMX' },
-    ],
-};
-const LUYKE = [
-    'BP ALL IN ONE - DMX\t\t',
-    '101 - Nguyễn Văn A\t120,000,000\t100',
-    '102 - Trần Thị B\t98,000,000\t80',
-    '103 - Lê Văn C\t75,000,000\t60',
-].join('\n');
 
 // Màn cảm ứng như iPhone thật (vùng chạm ::after chỉ bật với `pointer: coarse`).
 test.use({ isMobile: true, hasTouch: true });
-
-async function moBI(page: Page) {
-    await page.goto('/?tab=employees');
-    await vaoLoiKiemThu(page);
-    await page.waitForTimeout(2500);
-    await page.evaluate(async ({ analysis, luyke }) => {
-        const db = await new Promise<IDBDatabase>((res, rej) => {
-            const r = indexedDB.open('BI_HUB_DATABASE_V2');
-            r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-        });
-        await new Promise<void>((res, rej) => {
-            const tx = db.transaction(['settings'], 'readwrite');
-            const s = tx.objectStore('settings');
-            s.put(['Tân Hiệp'], 'bi_updater-custom-supermarkets');
-            s.put(analysis, 'analysis-employees-list');
-            s.put(analysis, 'bi_analysis-employees-list');
-            s.put(luyke, 'bi_config-Tân Hiệp-danhsach');
-            tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error);
-        });
-        db.close();
-    }, { analysis: ANALYSIS, luyke: LUYKE });
-    await page.reload();
-    await page.waitForTimeout(4000);
-}
 
 /** Chữ nhỏ hơn 11px và nút nhỏ hơn 44px ĐANG hiển thị trên màn */
 async function doViPham(page: Page) {
@@ -99,25 +60,4 @@ test('Thưởng (phần còn lại của Report BI) trên iPhone: không còn ch
     // Trước khi sửa: 20 nút. Ngưỡng 8 để chặn tái diện; số còn lại là icon nhỏ nằm trong dòng dữ
     // liệu của bảng (ép 44px ở đó sẽ phá mật độ bảng — xem ghi chú ở components/shared/ui/Button.tsx).
     expect(nhanVien.nutQuaNho.length).toBeLessThanOrEqual(8);
-});
-
-test('3 nút điều hướng chính của Report BI đủ vùng chạm 44px', async ({ page }) => {
-    test.setTimeout(120000);
-    await page.setViewportSize({ width: 375, height: 667 }); // iPhone SE — máy nhỏ nhất còn dùng
-    await moBI(page);
-
-    // Siêu thị / Nhân viên / Cập nhật: từ GĐ6 (2026-10-13) là segmented control CÓ CHỮ ở đầu nội dung (trước là 3 icon không chữ
-    // trên thanh trên — lỗi #12 trong video của chủ dự án).
-    const nhan = ['Siêu thị', 'Nhân viên', 'Cập nhật'];
-    const seg = page.locator('[data-segmented]').first();
-    await expect(seg).toBeVisible();
-    for (const ten of nhan) {
-        const nut = seg.getByRole('button', { name: ten, exact: true });
-        const hop = await nut.boundingBox();
-        expect(hop, `không thấy nút "${ten}"`).toBeTruthy();
-        console.log(`NÚT "${ten}": ${Math.round(hop!.width)}x${Math.round(hop!.height)}`);
-        // Nhỏ gọn chuẩn mẫu Zalo/iOS (~32px nhìn thấy), vùng chạm thật 44px qua ycx-hit
-        expect(hop!.height).toBeGreaterThanOrEqual(30);
-        expect(hop!.width).toBeGreaterThanOrEqual(30);
-    }
 });

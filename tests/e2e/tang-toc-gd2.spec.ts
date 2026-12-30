@@ -1,48 +1,24 @@
-import { expect, test, type Page } from '@playwright/test';
-import { createSalesXlsx } from './helpers/salesFixture';
+import { expect, test } from '@playwright/test';
 import { appPath } from './helpers/appBase';
+import { moCheckThuong, napFileThuong, taoFileThuong } from './helpers/checkThuongNative';
 import { vaoApp } from './helpers/phienGia';
 
 /**
  * GĐ2 tăng tốc (KE_HOACH_GIAO_DIEN_APPLE.md mục 4.3, 2026-10-11) — khoá HÀNH VI của các thay đổi về tải, để lần sau không ai
  * vô tình kéo ngược thư viện nặng vào đường khởi động mà không biết:
- *  1. Lịch doanh thu: `lunar-javascript` chỉ tải khi mở chế độ Lịch, lịch vẫn có ngày âm.
+ *  1. (Lịch doanh thu + thư viện âm lịch: bỏ ngày 2026-12-30 cùng màn Phân tích — eb1fa51.)
  *  2. Phông Google: lúc mở app chỉ có Roboto Condensed (hết thẻ CSS chặn hiển thị 7 họ); mở menu phông mới nạp phần còn lại.
  *  3. Dock Auto Sync (laptop) vẫn xuất hiện dù đã tách gói + gắn sau lần rảnh đầu.
  *  4. Tải trước tab chính khi rảnh: chunk Check thưởng + Report BI (không còn tải trang iframe check-thuong.html).
  *  5. BusyBar: chỉ hiện khi bận > 300 ms, không chặn thao tác.
- * Chạy trên dev server: URL module là đường dẫn nguồn (/node_modules/.vite/deps/lunar-javascript.js…), nên đếm được
- * chính xác thư viện nào đã được tải.
+ * Chạy trên dev server: URL module là đường dẫn nguồn, nên đếm được chính xác phần nào đã được tải.
  */
 
 test.use({ viewport: { width: 1366, height: 900 } });
 
-async function napDuLieuMau(page: Page) {
-    await vaoApp(page, '/?tab=analysis');
-    await page.locator('input[type="file"]').first().setInputFiles(createSalesXlsx());
-    await page.locator('[data-modal-overlay]').getByText('Tệp Realtime (Xem nhanh)').click();
-    await expect(page.getByText(/chi tiết theo kho/i).first()).toBeVisible({ timeout: 90_000 });
-}
-
-test('Lịch doanh thu: thư viện âm lịch chỉ tải khi mở Lịch, lịch vẫn có ngày âm', async ({ page }) => {
-    const daTai: string[] = [];
-    page.on('request', r => { if (/lunar-javascript/.test(r.url())) daTai.push(r.url()); });
-    await napDuLieuMau(page);
-    await page.waitForTimeout(2000); // biểu đồ xu hướng đã vẽ xong
-    expect(daTai, 'thư viện âm lịch bị tải dù chưa mở chế độ Lịch').toEqual([]);
-
-    await page.getByTitle('Dạng Bảng Lịch').first().click();
-    const lich = page.locator('.calendar-export-target').first();
-    await expect(lich).toBeVisible({ timeout: 15_000 });
-    await expect.poll(() => daTai.length, { timeout: 15_000 }).toBeGreaterThan(0);
-    // Ô ngày có ngày âm dạng "d/m" (vd 15/8) — đủ cho cả tháng.
-    await expect.poll(() => lich.evaluate(el =>
-        Array.from(el.querySelectorAll('span')).filter(s => /^\d{1,2}\/\d{1,2}$/.test((s.textContent || '').trim())).length,
-    ), { timeout: 15_000 }).toBeGreaterThanOrEqual(28);
-});
-
 test('Phông Google: lúc mở chỉ nạp Roboto Condensed (không chặn), mở menu phông mới nạp các họ khác', async ({ page }) => {
-    await napDuLieuMau(page);
+    await moCheckThuong(page);
+    await napFileThuong(page, taoFileThuong()); // nút phông chỉ có khi màn đã có dữ liệu
     const linkPhong = () => page.evaluate(() =>
         Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href*="fonts.googleapis.com"]')).map(l => l.href));
     const luocDau = await linkPhong();

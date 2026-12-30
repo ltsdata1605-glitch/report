@@ -1,38 +1,31 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { moCheckThuong, napFileThuong, taoFileThuong } from './helpers/checkThuongNative';
-import { createSalesXlsx, seedProductConfigFixture } from './helpers/salesFixture';
 import { vaoApp } from './helpers/phienGia';
 
-async function openLocalData(page: Page) {
-    await vaoApp(page, '/?tab=analysis');
-    await seedProductConfigFixture(page);
-    await page.locator('input[type="file"]').first().setInputFiles(createSalesXlsx());
-    await page.locator('[data-modal-overlay]').getByText('Tệp Realtime (Xem nhanh)').click();
-    await expect(page.getByText(/chi tiết theo kho/i).first()).toBeVisible();
-}
-
+// Trước mọi bài mở màn Phân tích; màn đó đã xoá (eb1fa51) → từ 2026-12-30 đo khung app trên Thưởng, Phân ca và Check thưởng.
 test.describe('navigation material', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     test('real app dock and navbar respect reduced transparency', async ({ page, context }) => {
-        await openLocalData(page);
-        // <nav> trong suốt theo thiết kế — kính nằm ở viên GlassSurface bên trong (MobileBottomNav.tsx).
-        const dock = page.locator('nav[aria-label="Điều hướng chính"] > .ycx-glass').first();
-        const capsule = page.locator('.ycx-navbar [data-navbar-actions]');
-        await expect(dock).toBeVisible();
-        await expect(capsule).toBeVisible();
-        await expect(dock).toHaveCSS('backdrop-filter', 'blur(24px) saturate(1.8)');
         const cdp = await context.newCDPSession(page);
-        await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
-        await expect(dock).toHaveCSS('backdrop-filter', 'none');
-        await expect(dock).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.97)');
-        await expect(capsule).toHaveCSS('backdrop-filter', 'none');
-        await expect(capsule).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.97)');
-        await page.screenshot({ path: 'audit/evidence/c4-navigation-mobile.png', animations: 'disabled' });
-        await cdp.send('Emulation.setEmulatedMedia', { features: [] });
-        await expect(dock).toHaveCSS('backdrop-filter', 'blur(24px) saturate(1.8)');
-        await page.emulateMedia({ forcedColors: 'active' });
-        await expect(dock).toHaveCSS('backdrop-filter', 'none');
-        await expect(capsule).toHaveCSS('backdrop-filter', 'none');
+        const kiemVatLieu = async (kinh: Locator, anh?: string) => {
+            await expect(kinh).toBeVisible();
+            await expect(kinh).toHaveCSS('backdrop-filter', 'blur(24px) saturate(1.8)');
+            await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
+            await expect(kinh).toHaveCSS('backdrop-filter', 'none');
+            await expect(kinh).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.97)');
+            if (anh) await page.screenshot({ path: test.info().outputPath(anh), animations: 'disabled' });
+            await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+            await expect(kinh).toHaveCSS('backdrop-filter', 'blur(24px) saturate(1.8)');
+            await page.emulateMedia({ forcedColors: 'active' });
+            await expect(kinh).toHaveCSS('backdrop-filter', 'none');
+            await page.emulateMedia({ forcedColors: 'none' });
+        };
+        // Thanh tab dưới: <nav> trong suốt theo thiết kế — kính nằm ở viên GlassSurface bên trong (MobileBottomNav.tsx).
+        await vaoApp(page, '/?tab=thuong');
+        await kiemVatLieu(page.locator('nav[aria-label="Điều hướng chính"] > .ycx-glass').first(), 'dock.png');
+        // Con nhộng thanh trên [data-navbar-actions]: chỉ có ở màn khai báo nút qua usePageActions — nay là Phân ca (màn này không có thanh tab dưới).
+        await vaoApp(page, '/?tab=tools-phanca');
+        await kiemVatLieu(page.locator('.ycx-navbar [data-navbar-actions]'), 'capsule.png');
     });
 });
 
@@ -56,8 +49,11 @@ test.describe('system group', () => {
     test.use({ viewport: { width: 1366, height: 900 } });
     test('keyboard focus ring is not clipped by the system group', async ({ page }, testInfo) => {
         if (process.env.AUDIT_FOCUS_EMPTY === '1') {
-            await vaoApp(page, '/?tab=analysis');
-        } else await openLocalData(page);
+            await vaoApp(page, '/?tab=check-thuong');
+        } else {
+            await moCheckThuong(page);
+            await napFileThuong(page, taoFileThuong());
+        }
         const font = page.locator('#global-header-actions button').filter({ has: page.locator('svg[data-icon="font"]') }).first();
         await expect(font).toBeVisible();
         const focusTrace = [];

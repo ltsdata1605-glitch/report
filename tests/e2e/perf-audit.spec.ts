@@ -4,6 +4,8 @@ import { test, hasRealDataProfile } from './helpers/realDataContext';
  * ĐO hiệu năng trên dữ liệu thật (chỉ đọc) — dùng làm mốc so sánh trước/sau mỗi đợt tối ưu
  * (KE_HOACH_TONG_THE.md đợt 3–4, 7). Không phải test pass/fail nên không chạy trong bộ mặc định.
  *
+ * Hai mốc "vào Report BI" và "bảng Thi đua" bỏ ngày 2026-12-30 cùng màn đó (eb1fa51).
+ *
  * Chạy: PERF=1 npx playwright test perf-audit
  */
 test.setTimeout(240_000);
@@ -31,16 +33,6 @@ test('đo tải trang, bộ nhớ, DOM và thời gian thao tác', async ({ page
         };
     });
 
-    const t1 = Date.now();
-    await page.locator('aside').first().locator('button:has(svg[data-icon="navReportBi"])').first().click();
-    await page.getByRole('button', { name: /Tổng quan/i }).first().waitFor({ timeout: 60_000 });
-    const tReportBi = Date.now() - t1;
-
-    const t2 = Date.now();
-    await page.getByRole('button', { name: 'Thi đua', exact: true }).first().click();
-    await page.getByText('NHÓM THI ĐUA').waitFor({ timeout: 60_000 }).catch(() => undefined);
-    const tThiDua = Date.now() - t2;
-
     const dom = await page.evaluate(() => ({
         nodes: document.getElementsByTagName('*').length,
         rows: document.querySelectorAll('tr').length,
@@ -61,8 +53,6 @@ test('đo tải trang, bộ nhớ, DOM và thời gian thao tác', async ({ page
     console.log('Tải trang (ms)                 :', tLoad);
     console.log('App dựng xong (ms)             :', tAppReady);
     console.log('Navigation                     :', JSON.stringify(nav));
-    console.log('Vào Report BI (ms)             :', tReportBi);
-    console.log('Render bảng Thi đua (ms)       :', tThiDua);
     console.log('DOM                            :', JSON.stringify(dom));
     console.log('JS heap                        :', JSON.stringify(mem));
     console.log('Storage                        :', JSON.stringify(storage));

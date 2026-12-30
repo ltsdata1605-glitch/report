@@ -11,18 +11,6 @@ const IPHONE_SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Ap
 test.describe('mở lại app đúng chỗ cũ', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-    test('Report BI: mở lại vẫn ở mục Nhân viên', async ({ page }) => {
-        await vaoApp(page, '/?tab=employees');
-        await page.getByRole('button', { name: /^Nhân viên$/ }).first().click();
-        await page.waitForTimeout(800);
-
-        await page.goto('/');
-        await expect(page).toHaveURL(/tab=employees/);
-        const view = await page.evaluate(() => localStorage.getItem('bi_active_view'));
-        expect(view).toBe('employee');
-        await expect(page.locator('[data-bi-view]')).toHaveAttribute('data-bi-view', 'employee');
-    });
-
     test('In Sticker: mở lại vẫn ở tab con lần trước', async ({ page }) => {
         await vaoApp(page, '/?tab=tools-print-sticker');
         await page.waitForTimeout(1500);

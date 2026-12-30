@@ -1,15 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createSalesXlsx, seedProductConfigFixture } from './helpers/salesFixture';
 import { appPath } from './helpers/appBase';
 import { vaoApp } from './helpers/phienGia';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
 
 /**
  * GĐ10 bước 1 (2026-10-15) — 2 luật cứng của CLAUDE.md mục 2:
  *  1) KHÔNG hộp thoại của trình duyệt (window.confirm/alert/prompt) — mọi câu hỏi xác nhận qua ConfirmDialog dùng chung. Trước đây 6
- *     chỗ dùng `window.confirm` (ESLint chỉ bắt `confirm()` viết trần); Phân tích còn 2 nhánh xoá NGAY không hỏi.
+ *     chỗ dùng `window.confirm` (ESLint chỉ bắt `confirm()` viết trần).
  *  2) "Bảng luôn là bảng": Bot LINE "Coupon đã lọc" trên điện thoại là BẢNG (trước là danh sách thẻ md:hidden).
- * Mỗi test bắt sự kiện `dialog` của trình duyệt — có một cái là đỏ. Dữ liệu mẫu qua tests/e2e/helpers/gd10Harness.tsx + Chế độ Dùng thử.
+ * Mỗi test bắt sự kiện `dialog` của trình duyệt — có một cái là đỏ. Dữ liệu mẫu qua tests/e2e/helpers/gd10Harness.tsx.
  */
 const batHopThoaiTrinhDuyet = (page: Page) => {
     const ds: string[] = [];
@@ -157,89 +155,4 @@ test.describe('laptop', () => {
         expect(hopThoai).toEqual([]);
     });
 
-    test('Phân tích: xoá dữ liệu YCX — cả 3 nhánh đều hỏi trước, Huỷ không xoá gì, "Chỉ Realtime" giữ tệp lũy kế', async ({ page }) => {
-        test.setTimeout(240_000);
-        const hopThoai = batHopThoaiTrinhDuyet(page);
-        const napTep = async (tep: string, cheDo: 'Tệp Realtime (Xem nhanh)' | 'Lũy kế / Quá khứ') => {
-            await page.locator('input[type="file"]').first().setInputFiles(tep);
-            await page.locator('[data-modal-overlay]').getByText(cheDo).click();
-            if (cheDo === 'Lũy kế / Quá khứ') {
-                const o = page.getByPlaceholder('Nhập tên hiển thị...');
-                await o.fill('Tháng thử');
-                await o.press('Enter');
-            }
-        };
-        const nut = (title: string) => page.locator(`button[title="${title}"]`);
-        await page.goto('/?tab=analysis');
-        await vaoLoiKiemThu(page);
-        // Dùng Thử không đọc được cấu hình ngành hàng trên Firestore (rules 2026-10-30: shared_configs chỉ cho người đã đăng nhập).
-        await seedProductConfigFixture(page);
-
-        // Cách app chạy (hooks/useFileUploadLogic.ts): nạp TỆP NÀO cũng dọn Realtime tạm cũ; nạp Realtime thì tắt các tệp lũy kế đang
-        // bật. "Có cả hai" chỉ xảy ra khi người dùng BẬT LẠI tệp lũy kế trong "Quản lý tệp đã lưu" — test đi đúng đường đó.
-        const homQua = new Date();
-        homQua.setDate(homQua.getDate() - 1);
-        const hoiTatCa = page.getByRole('dialog', { name: 'Xoá toàn bộ dữ liệu tích lũy?' });
-        const hoiRealtime = page.getByRole('dialog', { name: 'Xoá dữ liệu YCX Realtime?' });
-        const hoi3 = page.getByRole('dialog', { name: 'Xoá dữ liệu YCX' });
-        const nutTatCa = nut('Xóa tất cả dữ liệu báo cáo tích lũy');
-        const nutRealtime = nut('Xóa dữ liệu YCX Realtime');
-        const nutCaHai = nut('Xóa dữ liệu YCX (Realtime hoặc Lũy kế)');
-
-        // 1) CHỈ có tệp lũy kế — trước đây MỘT CHẠM là xoá hết (máy + cloud + tệp dùng chung của Kho), không hỏi. Huỷ: không xoá gì.
-        await napTep(createSalesXlsx({ ngay: homQua }), 'Lũy kế / Quá khứ');
-        await expect(nutTatCa).toBeVisible({ timeout: 60_000 });
-        await nutTatCa.click();
-        await expect(hoiTatCa).toBeVisible();
-        await hoiTatCa.getByRole('button', { name: 'Hủy', exact: true }).click();
-        await expect(hoiTatCa).toBeHidden();
-        await expect(nutTatCa).toBeVisible();
-
-        // 2) CHỈ có Realtime (nạp Realtime tắt tệp lũy kế) — trước đây cũng xoá NGAY không hỏi.
-        await napTep(createSalesXlsx(), 'Tệp Realtime (Xem nhanh)');
-        await expect(nutRealtime).toBeVisible({ timeout: 60_000 });
-        await nutRealtime.click();
-        await expect(hoiRealtime).toBeVisible();
-        await hoiRealtime.getByRole('button', { name: 'Hủy', exact: true }).click();
-        expect(await chuHopLucDong(page), 'lúc mờ dần vẫn là câu hỏi Realtime').toContain('Xoá dữ liệu YCX Realtime?');
-        await expect(hoiRealtime).toBeHidden();
-        await expect(nutRealtime).toBeVisible();
-
-        // 3) Bật lại tệp lũy kế → có CẢ HAI → MỘT hộp 3 lựa chọn (trước: 2 hộp confirm nối nhau, "Huỷ" ở hộp đầu lại dẫn sang câu
-        //    hỏi xoá toàn bộ).
-        await nut('Quản lý tệp đã lưu (Lũy kế)').click();
-        // Ô tick là `sr-only` + ô vẽ trong <label>, bật tắt BẤT ĐỒNG BỘ (ghi IndexedDB rồi mới đổi `checked`) → bấm nhãn rồi chờ.
-        await page.locator('label:has(input[id^="check-file-"])').first().click();
-        await expect(page.locator('input[id^="check-file-"]').first()).toBeChecked({ timeout: 30_000 });
-        await page.keyboard.press('Escape');
-        await expect(nutCaHai).toBeVisible({ timeout: 60_000 });
-        await nutCaHai.click();
-        await expect(hoi3).toBeVisible();
-        expect((await hoi3.getByRole('button').allInnerTexts()).map((t) => t.trim()))
-            .toEqual(['Chỉ xoá dữ liệu Realtime', 'Xoá toàn bộ dữ liệu tích lũy', 'Hủy']);
-        await page.screenshot({ path: test.info().outputPath('phan-tich-hoi-3-lua-chon.png') });
-        await hoi3.getByRole('button', { name: 'Hủy', exact: true }).click();
-        await expect(hoi3).toBeHidden();
-        await expect(nutCaHai).toBeVisible();
-
-        await nutCaHai.click();
-        await hoi3.getByRole('button', { name: 'Chỉ xoá dữ liệu Realtime', exact: true }).click();
-        await expect(page.getByText('Đã xóa dữ liệu xem hiện tại!').first()).toBeVisible({ timeout: 30_000 });
-        // Chỉ Realtime bị xoá — tệp lũy kế còn nguyên (nút đổi về "Xóa tất cả…").
-        await expect(nutTatCa).toBeVisible({ timeout: 30_000 });
-
-        // 4) Xoá toàn bộ — chỉ sau khi xác nhận.
-        await nutTatCa.click();
-        await hoiTatCa.getByRole('button', { name: 'Xoá toàn bộ dữ liệu tích lũy', exact: true }).click();
-        await expect(page.getByText('Đã xóa toàn bộ dữ liệu phân tích!').first()).toBeVisible({ timeout: 30_000 });
-        await expect(nutTatCa).toHaveCount(0);
-
-        // 5) Realtime — xác nhận thì xoá.
-        await napTep(createSalesXlsx(), 'Tệp Realtime (Xem nhanh)');
-        await expect(nutRealtime).toBeVisible({ timeout: 60_000 });
-        await nutRealtime.click();
-        await hoiRealtime.getByRole('button', { name: 'Xoá', exact: true }).click();
-        await expect(nutRealtime).toHaveCount(0, { timeout: 30_000 });
-        expect(hopThoai).toEqual([]);
-    });
 });

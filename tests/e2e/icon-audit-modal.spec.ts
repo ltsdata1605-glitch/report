@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
-import { khamPhaModal, doLopMoBang, type KetQuaModal } from './helpers/modalExplorer';
-import { createSalesXlsx, TEST_EMPLOYEE } from './helpers/salesFixture';
-import { vaoApp } from './helpers/phienGia';
+import { doLopMoBang, khamPhaModal, type KetQuaModal } from './helpers/modalExplorer';
+import { moCheckThuong, napFileThuong, taoFileThuong } from './helpers/checkThuongNative';
+import { gieoNhanVienGia, vaoApp } from './helpers/phienGia';
 
 /**
  * CHUẨN HOÁ ICON — audit icon BÊN TRONG MODAL (2026-10-07).
@@ -10,10 +10,10 @@ import { vaoApp } from './helpers/phienGia';
  * modal (xem `helpers/modalExplorer.ts`): bấm từng nút an toàn, lớp nổi nào hiện ra thì đo icon trong đó bằng cùng 4
  * tiêu chí (legacy / lệch / nút có chữ nhỏ hơn md / vùng chạm < 44px trên điện thoại), rồi khám phá tiếp modal con.
  *
- * 3 nhóm, mỗi nhóm × 2 cỡ màn:
- *   - `dung-thu`: 13 tab ở Chế độ Dùng Thử, không dữ liệu;
- *   - `phan-tich`: Phân Tích có dữ liệu bán hàng giả (nhiều modal chỉ hiện khi có dữ liệu) + modal hiệu quả nhân viên;
- *   - `report-bi`: Report BI có dữ liệu thi đua + danh sách nhân viên giả, từng màn con.
+ * 2 nhóm, mỗi nhóm × 2 cỡ màn:
+ *   - `dùng thử`: các tab chưa có dữ liệu;
+ *   - `Check thưởng có dữ liệu`: tab Thưởng có danh sách nhân viên + Check thưởng đã nạp file (nhiều modal chỉ hiện khi có dữ liệu).
+ * Hai nhóm Phân tích / Report BI có dữ liệu đã xoá ngày 2026-12-30 cùng hai màn đó (eb1fa51).
  */
 const TABS = ['thuong', 'check-thuong', 'reports', 'settings', 'tools-tax', 'tools-coupon',
     'help', 'tools-phanca', 'tools-print-sticker', 'tools-line-bot', 'tools-khai-thac'];
@@ -73,91 +73,28 @@ for (const [label, width] of MAN) {
         kiemKetQua(`dùng thử ${label}`, ketQua, 6);
     });
 
-    test(`audit icon modal — Phân Tích có dữ liệu, ${label}`, async ({ page }) => {
+    test(`audit icon modal — Check thưởng có dữ liệu, ${label}`, async ({ page }) => {
         test.setTimeout(2_400_000);
         chanTacDungPhu(page);
         await page.setViewportSize({ width, height: 900 });
-        await vaoApp(page, '/');
-        await page.locator('input[type="file"]').first().setInputFiles(createSalesXlsx());
-        await page.locator('[data-modal-overlay]').getByText('Tệp Realtime (Xem nhanh)').click();
-        await expect(page.getByText(/Doanh Thu/i).first()).toBeVisible({ timeout: 45_000 });
-
-        const veMan = async () => {
-            await page.goto('/?tab=analysis');
-            await expect(page.getByText(/Doanh Thu/i).first()).toBeVisible({ timeout: 45_000 });
-            await page.waitForTimeout(1500);
-        };
+        await moCheckThuong(page);
+        await napFileThuong(page, taoFileThuong());
+        await gieoNhanVienGia(page);
         const ketQua: KetQuaModal = {};
-        await khamPhaModal(page, { ten: 'phan-tich', mobile, ketQua, veMan, toiDa: 60 });
-        await doLopMoBang(page, {
-            ten: 'phan-tich › dòng nhân viên', mobile, ketQua, veMan,
-            mo: async () => {
-                const dong = page.locator('#employee-analysis-section').getByText(new RegExp(TEST_EMPLOYEE.split(' - ')[0])).first();
-                await expect(dong).toBeVisible({ timeout: 20_000 });
-                await dong.click();
-            },
-        });
-        for (const tab of ['reports', 'check-thuong']) {
-            await khamPhaModal(page, {
-                ten: `${tab} (có dữ liệu)`, mobile, ketQua,
-                veMan: async () => { await page.goto(`/?tab=${tab}`); await page.waitForTimeout(2500); await choManOnDinh(page); },
-            });
+        const veMan = (tab: string) => async () => { await page.goto(`/?tab=${tab}`); await page.waitForTimeout(2500); await choManOnDinh(page); };
+        for (const tab of ['thuong', 'check-thuong']) {
+            await khamPhaModal(page, { ten: `${tab} (có dữ liệu)`, mobile, ketQua, veMan: veMan(tab) });
         }
-        kiemKetQua(`Phân Tích ${label}`, ketQua, 3);
-    });
-
-    test(`audit icon modal — Report BI có dữ liệu, ${label}`, async ({ page }) => {
-        test.setTimeout(2_400_000);
-        chanTacDungPhu(page);
-        await page.setViewportSize({ width, height: 900 });
-        await vaoApp(page, '/?tab=employees');
-        await page.waitForTimeout(2500);
-        await page.evaluate(async () => {
-            const nv = {
-                updatedAt: Date.now(), totalCount: 3,
-                employees: [
-                    { id: '101', name: 'Nguyễn Văn A', originalName: '101 - Nguyễn Văn A', department: 'BP ALL IN ONE - DMX' },
-                    { id: '102', name: 'Trần Thị B', originalName: '102 - Trần Thị B', department: 'BP ALL IN ONE - DMX' },
-                    { id: '103', name: 'Lê Văn C', originalName: '103 - Lê Văn C', department: 'BP ALL IN ONE - DMX' },
-                ],
-            };
-            const luyke = ['BP ALL IN ONE - DMX\t\t', '101 - Nguyễn Văn A\t120,000,000\t100', '102 - Trần Thị B\t98,000,000\t80', '103 - Lê Văn C\t75,000,000\t60'].join('\n');
-            const db = await new Promise<IDBDatabase>((res, rej) => {
-                const r = indexedDB.open('BI_HUB_DATABASE_V2');
-                r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-            });
-            await new Promise<void>((res, rej) => {
-                const tx = db.transaction(['settings'], 'readwrite');
-                const s = tx.objectStore('settings');
-                s.put(['Tân Hiệp'], 'bi_updater-custom-supermarkets');
-                s.put(nv, 'analysis-employees-list');
-                s.put(nv, 'bi_analysis-employees-list');
-                s.put(luyke, 'bi_config-Tân Hiệp-danhsach');
-                tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error);
-            });
-            db.close();
-        });
-
-        const vaoBI = async (...buoc: RegExp[]) => {
-            await page.goto('/?tab=employees');
-            await page.waitForTimeout(3000);
-            for (const b of buoc) {
-                await page.getByRole('button', { name: b }).first().click();
-                await page.waitForTimeout(1500);
-            }
-        };
-        const ketQua: KetQuaModal = {};
-        const manCon: [string, RegExp[]][] = [
-            ['bi › siêu thị', []],
-            ['bi › nhân viên › doanh thu', [/^Nhân viên$/i, /^Doanh thu$/]],
-            ['bi › nhân viên › trả chậm', [/^Nhân viên$/i, /^Trả chậm$/]],
-            ['bi › nhân viên › thi đua', [/^Nhân viên$/i, /^Thi đua$/]],
-            ['bi › nhân viên › thưởng', [/^Nhân viên$/i, /^Thưởng$/]],
-            ['bi › cập nhật', [/^Cập nhật$/i]],
+        // Các modal chỉ mở khi bấm DÒNG bảng / ảnh đại diện (không phải nút) → mở đích danh; không mở được là bài đỏ ngay.
+        const moDichDanh: [string, string, (p: Page) => Promise<void>][] = [
+            ['check-thuong › dòng ngành hàng', 'check-thuong', (p) => p.locator('tr', { hasText: 'ICT' }).first().click()],
+            ['thuong › dòng nhân viên', 'thuong', (p) => p.locator('tr', { hasText: 'Nguyễn Văn A' }).first().click()],
+            ['thuong › ảnh đại diện', 'thuong', (p) => p.locator('tr', { hasText: 'Nguyễn Văn A' }).locator('[data-avatar]').first().click()],
         ];
-        for (const [ten, buoc] of manCon) {
-            await khamPhaModal(page, { ten, mobile, ketQua, veMan: () => vaoBI(...buoc) });
-        }
-        kiemKetQua(`Report BI ${label}`, ketQua, 3);
+        // Nút "Tự động" nằm trong danh sách không bấm bừa của bộ khám phá; bấm nó chỉ mở hộp chọn kỳ và chỉ có tác dụng trên laptop.
+        if (!mobile) moDichDanh.push(['thuong › Tự động', 'thuong', (p) => p.getByRole('button', { name: 'Tự động', exact: true }).click()]);
+        for (const [ten, tab, mo] of moDichDanh) await doLopMoBang(page, { ten, mobile, ketQua, veMan: veMan(tab), mo: () => mo(page) });
+        kiemKetQua(`Check thưởng ${label}`, ketQua, moDichDanh.length);
     });
+
 }

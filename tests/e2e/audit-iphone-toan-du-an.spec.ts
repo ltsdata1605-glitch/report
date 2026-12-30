@@ -1,11 +1,11 @@
 import { test, devices, type Page } from '@playwright/test';
 import * as fs from 'fs';
-import { SUMMARY_REALTIME, SUMMARY_LUYKE, COMPETITION_LUYKE } from './helpers/seed';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
+import { moCheckThuong, napFileThuong, taoFileThuong } from './helpers/checkThuongNative';
+import { gieoNhanVienGia, vaoApp } from './helpers/phienGia';
 
 /**
  * BỘ KHẢO SÁT iPhone (không phải test hồi quy — test hồi quy là mobile-iphone-6-module.spec.ts):
- * đi qua 13 màn, tự bấm từng nút/tab (bỏ qua nút phá huỷ) để mở modal/popup/menu con, rồi đo ở
+ * đi qua các màn, tự bấm từng nút/tab (bỏ qua nút phá huỷ) để mở modal/popup/menu con, rồi đo ở
  * MỌI trạng thái: chữ <11px, vùng chạm <44px (tính cả ::after và CHẠM THỬ bằng elementFromPoint),
  * phần tử tràn khỏi màn, chữ bị cắt không "…", chữ chồng chữ (theo từng dòng getClientRects),
  * modal tràn, trang tràn ngang, cỡ icon. Ghi JSON + ảnh chụp ra AUDIT_OUT (mặc định
@@ -14,15 +14,14 @@ import { vaoLoiKiemThu } from './helpers/loiKiemThu';
  * Chỉ chạy khi gọi riêng:
  *   AUDIT_IPHONE=1 npx playwright test tests/e2e/audit-iphone-toan-du-an.spec.ts
  * Biến tuỳ chọn: AUDIT_W/AUDIT_H (mặc định 393x852; iPhone SE 375x667), AUDIT_TAB=tab1,tab2,
- * AUDIT_MAX (số nút bấm tối đa mỗi màn, mặc định 70), AUDIT_SEED=1 (nạp dữ liệu giả cho Phân tích +
- * Report BI — nạp ở khung desktop rồi thu về iPhone), AUDIT_XLSX (file Excel doanh số có sẵn, bỏ
- * trống thì tự tạo bằng helpers/salesFixture), AUDIT_OUT.
+ * AUDIT_MAX (số nút bấm tối đa mỗi màn, mặc định 70), AUDIT_SEED=1 (nạp dữ liệu giả
+ * cho Check thưởng, Thưởng… — nạp ở khung desktop rồi thu về iPhone), AUDIT_OUT.
+ * Bỏ Phân tích + Report BI ngày 2026-12-30 cùng hai màn đó (eb1fa51); phần Thưởng còn lại đo ở tab Thưởng.
  * Dùng lần đầu 2026-09-27 (đợt 3 tối ưu iPhone toàn dự án — xem implementation_plan.md).
  */
 test.skip(!process.env.AUDIT_IPHONE, 'Bộ khảo sát thủ công — đặt AUDIT_IPHONE=1 để chạy');
 const MAN: { ten: string; tab: string }[] = [
-    { ten: 'Phân tích', tab: 'analysis' },
-    { ten: 'Report BI', tab: 'employees' },
+    { ten: 'Thưởng', tab: 'thuong' },
     { ten: 'Check thưởng', tab: 'check-thuong' },
     { ten: 'Báo cáo', tab: 'reports' },
     { ten: 'Bot LINE', tab: 'tools-line-bot' },
@@ -180,9 +179,7 @@ const DO = () => {
 };
 
 async function batDemo(page: Page) {
-    await page.goto('/?tab=analysis');
-    await page.waitForTimeout(1500);
-    await vaoLoiKiemThu(page); await page.waitForTimeout(2500);
+    await vaoApp(page, '/?tab=check-thuong', { vaiTro: 'admin' }); await page.waitForTimeout(2500);
 }
 
 async function doKhung(page: Page) {
@@ -207,20 +204,14 @@ for (const m of CHI) {
             await napDuLieuDesktop();
             await page.setViewportSize({ width: RONG, height: CAO });
             await page.waitForTimeout(1500);
-            // Phân tích xử lý lại dữ liệu sau khi đổi khung → chờ lớp phủ "Đang gộp…" biến mất
-            await page.getByText(/Đang gộp|AI ENGINE PROCESSING/i).first().waitFor({ state: 'hidden', timeout: 60_000 }).catch(() => {});
             await page.waitForTimeout(1500);
         };
         const napDuLieuDesktop = async () => {
-            if (m.tab === 'analysis') {
-                await page.goto('/?tab=analysis'); await page.waitForTimeout(1500);
-                await page.locator('input[type="file"]').first().setInputFiles(process.env.AUDIT_XLSX || (await import('./helpers/salesFixture')).createSalesXlsx());
-                await page.locator('.fixed.inset-0').getByText('Tệp Realtime (Xem nhanh)').first().click({ timeout: 15_000 });
-                await page.getByText(/Doanh Thu/i).first().waitFor({ timeout: 45_000 }).catch(() => {});
-                await page.waitForTimeout(2500);
-                // danh sách nhân viên (nuôi cả Phân tích lẫn tab Nhân viên của Report BI)
-                const dsNv = page.locator('input[type="file"][multiple]').nth(1);
-                if (await dsNv.count()) { await dsNv.setInputFiles('tests/fixtures/danh-sach-nhan-vien-nhieu-bo-phan.xlsx').catch(() => {}); await page.waitForTimeout(3000); }
+            if (m.tab === 'check-thuong') {
+                await moCheckThuong(page); await napFileThuong(page, taoFileThuong());
+            } else if (m.tab === 'thuong') {
+                await page.goto('/?tab=thuong'); await page.waitForTimeout(2500);
+                await gieoNhanVienGia(page); await page.waitForTimeout(2000);
             } else if (m.tab === 'tools-tax') {
                 await page.goto('/?tab=tools-tax'); await page.waitForTimeout(2500);
                 await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -240,21 +231,6 @@ for (const m of CHI) {
                 const n = Math.min(await tang.count(), 12);
                 for (let i = 0; i < n; i++) await tang.nth(i).click().catch(() => {});
                 await page.waitForTimeout(800);
-            } else if (m.tab === 'employees') {
-                await page.goto('/?tab=employees'); await page.waitForTimeout(2500);
-                await page.getByRole('button', { name: 'Cập nhật', exact: true }).first().click();
-                await page.waitForTimeout(800);
-                await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-                const dan = async (ten: RegExp, idx: number, text: string) => {
-                    await page.evaluate(t => navigator.clipboard.writeText(t), text);
-                    await page.locator('h4').filter({ hasText: ten }).nth(idx).click();
-                    await page.waitForTimeout(1500);
-                };
-                await dan(/Realtime/i, 0, SUMMARY_REALTIME);
-                await dan(/Lu[ỹy] kế/i, 0, SUMMARY_LUYKE);
-                await dan(/Lu[ỹy] kế/i, 1, COMPETITION_LUYKE);
-                await page.getByRole('button', { name: /Siêu thị/i }).first().click().catch(() => {});
-                await page.waitForTimeout(2500);
             }
         };
         const moMan = async () => {

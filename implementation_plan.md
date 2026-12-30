@@ -9937,7 +9937,7 @@ nhiều bài trong số đó đỏ vì MÀN KHÔNG CÒN, đổi cách vào app c
    từ chối ngay trong thư viện.
 2. Bài kiểm phần CÒN trong app → chuyển, giữ nguyên các phép kiểm. Màn gốc đã xoá nhưng thứ được kiểm còn sống ở màn khác (khung Auto Sync, hẹn giờ,
    thẻ KPI, công tắc dùng chung, nạp danh sách nhân viên) → kiểm ở màn còn lại.
-3. Bài kiểm tính năng ĐÃ XOÁ → để nguyên nội dung, `loiKiemThu.ts` báo lỗi ngay kèm lý do thay vì đứng 30 giây. Xoá hay không chờ chủ dự án.
+3. Bài kiểm tính năng ĐÃ XOÁ → hỏi chủ dự án. Ngày 2026-12-30 chủ dự án duyệt xoá: mục "Xoá test của màn Phân tích và Report BI" dưới.
 4. Bài bắt được lỗi thật của app → để đỏ, ghi lý do, không thêm vào danh sách miễn trừ.
 5. Các spec mở `sub=event` + `gd7-mini-app`: chưa đụng, chờ chủ dự án quyết về `StickerEventApp.tsx`.
 
@@ -9950,10 +9950,10 @@ nhiều bài trong số đó đỏ vì MÀN KHÔNG CÒN, đổi cách vào app c
   2/2, icon-audit-bi 2/2, iframe-tabs-csp 3/3, line-gui-anh-va-hen-gio 2/2, menu-khac-xoay-ngang 2/2, o-nhap-a17 2/2, tax-qr-and-export 8/8,
   toast-thong-nhat 4/4.
 - Còn đỏ vì app: apple-tuong-thich 1/2, icon-audit-man-goc 0/2, analysis-only-all-in-one 1/2 (mục "Lỗi thật" dưới).
-- Còn bài của màn đã xoá trong cùng file: gd10-xac-nhan-va-bang 6/7, khung-app-gd4 8/9, bi-mobile-iphone 1/2, ycx-tu-dong-phan-tich 2/6,
-  xuat-hang-loat-dien-thoai-chia-se-mot-lan 1/2, report-bi-gd6 1/5.
+- Đã bỏ bài của màn đã xoá, phần còn lại xanh hết: gd10-xac-nhan-va-bang 6/6, khung-app-gd4 8/8, bi-mobile-iphone 1/1, ycx-tu-dong-phan-tich 2/2,
+  xuat-hang-loat-dien-thoai-chia-se-mot-lan 1/1, report-bi-gd6 1/1.
 
-**B. Cả file kiểm màn đã xoá (eb1fa51: Phân tích YCX, Report BI) — trong `check.yml`, chờ chủ dự án cho xoá:** bi-auto-luy-ke-dashboard (chạy chung bước với
+**B. Cả file kiểm màn đã xoá (eb1fa51: Phân tích YCX, Report BI) — trong `check.yml`, ĐÃ XOÁ cùng bước của chúng:** bi-auto-luy-ke-dashboard (chạy chung bước với
 bi-sync-luy-ke, làm bước đó đỏ dù bi-sync-luy-ke xanh), bi-auto-sync-xong-dong-modal, bi-chuyen-che-do-khong-sap, bi-competition, bi-competition-bonus-col,
 bi-nhan-vien-theo-sieu-thi, bi-sync-cap-nhat-xong-tu-chay-tiep, luu-du-lieu-ngoai-luong-chinh, phan-tich-gd5, phan-tich-gd5b,
 phan-tich-mo-lanh-khong-cho-cau-hinh, phan-tich-performance-modal, xss-header-sanitization.
@@ -9976,18 +9976,14 @@ tinh-nang-tat-chuyen-bao-cao, ui-dung-chung-dot-2.
 - login-view-redesign 2/17, man-khoi-dong-dong 1/4: f49389b giấu nút Google sau 7 lần bấm.
 - check-thuong-mobile-topbar 2/3, ios-report-bi-check-thuong (bài Check thưởng): cùng lỗi tràn thanh trên ở mục "Lỗi thật".
 - icon-audit-modal: 2 bài "dùng thử" quét các tab còn sống — laptop xanh, điện thoại 390 đỏ vì icon "Báo cáo ngay" 16px trong Báo cáo khai thác (mục "Lỗi thật"
-  số 2); 4 bài còn lại kiểm Phân tích / Report BI đã xoá.
-- mo-lai-app-dung-cho-cu 4/5, navigation-material 1/3, tang-toc-gd2 3/5: các bài còn lại trong file kiểm màn đã xoá.
+  số 2); 4 bài kiểm Phân tích / Report BI thay bằng 2 bài "Check thưởng có dữ liệu".
+- sidebar-hover-flyout 1/3: menu "Công cụ" bỏ ở 8fc0db1.
+- perf-apple (phép đo, chạy tay): đo trên bản build nên không dùng được phiên giả; cần cách đăng nhập khác nếu còn muốn đo.
 
-**F. Cả file kiểm màn / menu đã xoá, ngoài `check.yml` (để nguyên):** analysis-employees-sync, anh-bi-mat-do-a20, anh-man-chao-a22,
-audit-xuat-anh-phan-tich-mobile-laptop, bang-iphone-ghim-cot-vien-mo, bi-bo-loc-trong-trang-iphone, bi-competition-export-fit, bi-deep-link-khong-vong-lap,
-bi-import-employees-button, bi-manual-cloud-sync, bi-nhan-vien-moi-tab-tu-phan-tich, chi-tiet-kho-cau-hinh-cot-hong, h2h-crud-action-menu, icon-thanh-cong-cu-bi,
-khoang-trong-thua-fix, kpi-style-real-user, nhom-thi-dua-fit-screen, nut-toolbar-chuan, perf-apple, perf-nap-du-lieu-lon, phan-tich-mat-mang-cau-hinh,
-quy-thoi-gian-redesign, real-data, real-data-config, registry-luu-hong-khong-mat-du-lieu, report-bi-auto-export, sidebar-hover-flyout (menu "Công cụ" bỏ ở
-8fc0db1), so-sanh-thi-dua-fit-screen, table-rules, taste-apple-style-real-user, test-warehouse-auto-save, ui-baseline, worker-phan-tich-tu-khoi-phuc.
+**F. Spec của Phân tích / Report BI ngoài `check.yml` — ĐÃ XOÁ hoặc chuyển** (danh sách ở mục "Xoá test của màn Phân tích và Report BI" dưới).
 
-**G. Cần hồ sơ Chrome dữ liệu thật trên máy chủ dự án hoặc chạy tay (`AUDIT_IPHONE=1`) — chưa chạy được ở đây, để nguyên:** audit-iphone-toan-du-an,
-audit-network-isolation, check-thuong-analysis-filter-reset, check-thuong-native, desktop-menu-toggle, header-consistency-all-views, header-group, user-management-tab-counts.
+**G. Cần hồ sơ Chrome dữ liệu thật trên máy chủ dự án hoặc chạy tay — chưa chạy được ở đây, để nguyên** (riêng audit-iphone-toan-du-an chạy tay bằng `AUDIT_IPHONE=1`,
+đã thử 2 tab Thưởng + Check thưởng 2/2)**:** audit-network-isolation, check-thuong-analysis-filter-reset, check-thuong-native, desktop-menu-toggle, header-consistency-all-views, header-group, user-management-tab-counts.
 
 Cần tài khoản test: chỉ bài thứ hai của dem-luot-truy-cap (đã có sẵn `customTokenLogin.ts`, tự bỏ qua khi thiếu khoá).
 
@@ -10004,6 +10000,8 @@ Cần tài khoản test: chỉ bài thứ hai của dem-luot-truy-cap (đã có 
 2. Báo cáo khai thác: icon "Thêm mục" cỡ `sm` (16px điện thoại / 14px laptop), chuẩn là `md` (2f65905, 08/11); điện thoại thêm icon thanh đáy (xem
    trước 14px, nút Báo cáo 16px). → icon-audit-man-goc.
 3. Tab Thưởng nạp danh sách nhân viên: vẫn chỉ giữ BP All In One nhưng không còn báo "bỏ qua N người của bộ phận nào". → analysis-only-all-in-one bài 2.
+4. Hộp "Ảnh Đại Diện Nhân Viên" (bấm ảnh ở bảng Thưởng): icon nút "Khôi phục avatar mặc định" cỡ `sm` (16px điện thoại / 14px laptop), chuẩn là `md`
+   (`AvatarPickerModal.tsx:99`, có từ commit đầu 02/11). → icon-audit-modal, chạy hằng đêm.
 
 ### Đỏ sẵn có trong `check.yml`, không do lối vào — đã sửa ở phía test
 - sticker-pdf-dien-thoai (WebKit, đỏ mọi lượt CI): sửa xong ở 52272e7, sau đó xoá cùng `printService.ts`.
@@ -10030,3 +10028,38 @@ Hiện trạng: `StickerEventApp.tsx` và 29 file chỉ nó dùng (9.130 dòng) 
 ### Kết quả
 - Typecheck, ESLint, build, lint-ratchet xanh; gói tải đầu 320,9 → 320,0 KB. Unit 1795 đạt, 3 đỏ = S06 `mark-used` (đỏ sẵn, chờ quyết); số bài giảm 33
   = đúng 4 file unit đã xoá.
+
+## Xoá test của màn Phân tích và Report BI (2026-12-30, chủ dự án duyệt)
+
+Hai màn đã xoá khỏi app ở eb1fa51 (2026-11-14). Chủ dự án: "Xoá luôn test của màn Phân tích và Report BI". Không đụng code app (trừ một dòng chú thích
+trỏ tới spec đã xoá trong `tableTokens.ts`) và không đụng test đơn vị: `features/bi-dashboard` còn sống qua tab Thưởng.
+
+**Xoá cả file, trong `check.yml` (13, bỏ luôn bước):** bi-auto-luy-ke-dashboard (bước chung giữ lại bi-sync-luy-ke), bi-auto-sync-xong-dong-modal,
+bi-chuyen-che-do-khong-sap, bi-competition, bi-competition-bonus-col, bi-nhan-vien-theo-sieu-thi, bi-sync-cap-nhat-xong-tu-chay-tiep,
+luu-du-lieu-ngoai-luong-chinh (WebKit), phan-tich-gd5, phan-tich-gd5b, phan-tich-mo-lanh-khong-cho-cau-hinh, phan-tich-performance-modal, xss-header-sanitization.
+
+**Xoá cả file, ngoài `check.yml` (34):** analysis-employees-sync, anh-bi-mat-do-a20, anh-man-chao-a22, bang-iphone-ghim-cot-vien-mo, bi-bo-loc-trong-trang-iphone,
+bi-competition-export-fit, bi-deep-link-khong-vong-lap, bi-import-employees-button, bi-manual-cloud-sync, bi-nhan-vien-moi-tab-tu-phan-tich,
+chi-tiet-kho-cau-hinh-cot-hong, competition-filter-dropdown, competition-group-export-verify, competition-target-roundup, data-updater-grid, du-lieu-that-tour,
+employee-revenue-config-tiles, h2h-crud-action-menu, icon-thanh-cong-cu-bi, khoang-trong-thua-fix, kpi-card-filter, nhom-thi-dua-fit-screen, perf-nap-du-lieu-lon,
+phan-tich-mat-mang-cau-hinh, quy-thoi-gian-redesign, real-data, real-data-config, report-bi-auto-export, so-sanh-thi-dua-fit-screen, table-rules,
+taste-apple-style-real-user, test-warehouse-auto-save, ui-baseline, worker-phan-tich-tu-khoi-phuc.
+
+**Chỉ bỏ bài của hai màn, giữ phần còn lại:** report-bi-gd6 (còn "vùng chạm ycx-hit"), gd10-xac-nhan-va-bang, khung-app-gd4, bi-mobile-iphone, ycx-tu-dong-phan-tich
+(còn 2 bài khung Auto Sync), xuat-hang-loat-dien-thoai-chia-se-mot-lan (còn "lớp phủ xuất ảnh", cả WebKit), registry-luu-hong-khong-mat-du-lieu,
+mo-lai-app-dung-cho-cu, ios-report-bi-check-thuong, tang-toc-gd2 (bỏ bài lịch âm), perf-audit, audit-iphone-toan-du-an (thêm tab Thưởng, vào app bằng phiên giả).
+
+**Phép kiểm về thứ còn sống nhưng trước đo nhờ hai màn → chuyển sang màn đang dùng, không xoá:**
+- navigation-material 3/3 (thanh tab đo ở Thưởng, con nhộng thanh trên ở Phân ca, vòng nét bàn phím ở Check thưởng); tang-toc-gd2 bài phông Google.
+- nut-toolbar-chuan 1/1 (bảng Thưởng); kpi-style-real-user 1/1 (thẻ KPI Check thưởng, `npm run test:verify-silent`).
+- bi-du-lieu-khong-lan-giua-tai-khoan 1/1: tài khoản thứ hai không thấy nhân viên của tài khoản trước (tab Thưởng).
+- mobile-bonus-competition-header 1/1: trước mở trang khi chưa đăng nhập nên luôn xanh mà không thấy bảng; nay vào đúng tab Thưởng.
+- xuat-anh-bang-thuong 2/2 (đổi tên từ audit-xuat-anh-phan-tich-mobile-laptop): bản cũ trỏ thẳng vào `<table>` nên không đếm được dòng nào; nay đo đúng thẻ app xuất.
+- icon-audit-modal: nhóm "Check thưởng có dữ liệu" mở đích danh bảng xếp hạng ngành, hộp cập nhật thưởng, hộp ảnh đại diện, hộp "Chọn thời gian đổ thưởng".
+  Cả 2 cỡ màn ĐỎ vì lỗi thật: icon "Khôi phục avatar mặc định" 16px (điện thoại) / 14px (laptop), nhỏ hơn chuẩn (mục "Lỗi thật").
+
+**Helper / workflow:** xoá `salesFixture.ts`, `tableSnapshot.ts`, `seed.ts` (không còn ai dùng). `design-audit.yml` (hằng đêm, icon trong modal)
+chuyển từ bản build sang dev server, 1 luồng: phiên giả thay module theo đường dẫn nguồn nên không vào được bản build.
+
+**Phép kiểm mất hẳn theo hai màn:** XSS ở tên cột Thi đua (tầng hàm còn `SafeHeaderText.test.ts`), Worker ghi IndexedDB trên WebKit (đường nạp tệp bán hàng không còn màn nào
+gọi), tự chạy tiếp sau khi cập nhật userscript từ Report BI, hỏi trước khi xoá dữ liệu YCX.

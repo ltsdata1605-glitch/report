@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { gieoKhoGia, vaoApp } from './helpers/phienGia';
-import { TEST_SUPERMARKET } from './helpers/seed';
 import { formatEmployeeName } from '../../features/bi-dashboard/utils/nhanVienHelpers';
 
+const TEST_SUPERMARKET = 'ĐML_STR_STR - 99 Hùng Vương';
 /** safeName của TEST_SUPERMARKET theo shortenSupermarketName(): "99 Hùng Vương" -> "Hùng Vương". */
 const SAFE_NAME = 'Hùng Vương';
 

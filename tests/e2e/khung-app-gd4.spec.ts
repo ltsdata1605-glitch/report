@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { vaoLoiKiemThu } from './helpers/loiKiemThu';
 import { napFileThuong, taoFileThuong } from './helpers/checkThuongNative';
 import { choVaoApp, vaoApp } from './helpers/phienGia';
 
@@ -140,38 +139,6 @@ test.describe('iPhone 16 Pro Max 440×956 (cảm ứng)', () => {
         await expect(sheet.getByText(/Không có thông báo mới|thông báo/i).first()).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(sheet).toBeHidden();
-    });
-
-    test('Report BI: 3 phân hệ ở cụm nút thanh trên, mỗi nút ≥ 44; nút "Cập nhật…" ở dòng phụ có vùng chạm ≥ 44 (::after)', async ({ page }) => {
-        await page.goto('/?tab=employees');
-        await vaoLoiKiemThu(page);
-        const bar = page.locator('[data-app-chrome="topbar"]');
-        // Chủ dự án d7720ef (2026-10-14, "đưa 3 chức năng lên thanh trên như hình 2"): 3 phân hệ chuyển từ segmented trong nội dung
-        // (GĐ6) lên CapsuleBar ở khe #mobile-topbar-actions — mỗi nút icon con nhộng có aria-label và ycx-hit.
-        const cum = bar.getByRole('group', { name: 'Phân hệ Report BI' });
-        await expect(cum).toBeVisible({ timeout: 30_000 });
-        for (const ten of ['Siêu thị', 'Nhân viên', 'Cập nhật']) {
-            const btn = cum.getByRole('button', { name: ten, exact: true });
-            await expect(btn).toBeVisible();
-            const hop = await btn.boundingBox();
-            expect(hop, `thiếu nút "${ten}" trên thanh trên`).not.toBeNull();
-            expect(Math.min(hop!.width, hop!.height), `nút "${ten}" kích thước < 30`).toBeGreaterThanOrEqual(30);
-        }
-        await cum.getByRole('button', { name: 'Nhân viên', exact: true }).click();
-        await expect(cum.getByRole('button', { name: 'Nhân viên', exact: true })).toHaveAttribute('aria-pressed', 'true');
-        await cum.getByRole('button', { name: 'Siêu thị', exact: true }).click();
-        await expect(bar.getByRole('button', { name: 'Thêm thao tác' })).toBeVisible();
-        // Dòng phụ "↻ Cập nhật dữ liệu" — chỉ tìm trong khe dòng phụ (cụm nút cũng có nút tên "Cập nhật").
-        const capNhat = page.locator('#mobile-topbar-subtitle').getByRole('button', { name: /^Cập nhật/ });
-        await expect(capNhat).toBeVisible({ timeout: 30_000 });
-        const vung = await capNhat.evaluate(el => {
-            const r = el.getBoundingClientRect(); const a = getComputedStyle(el, '::after');
-            const px = (v: string) => parseFloat(v) || 0;
-            return { w: r.width - px(a.left) - px(a.right), h: r.height - px(a.top) - px(a.bottom), hien: r.height, content: a.content };
-        });
-        expect(vung.content).not.toBe('none');
-        expect(vung.h).toBeGreaterThanOrEqual(43.5);
-        expect(vung.hien).toBeLessThan(44); // cỡ nhìn thấy: một dòng chữ phụ 12px
     });
 
     test('khi tắt Phân tích/Report BI/Check thưởng: Báo cáo khai thác có nút Menu tính năng và nút ‹ Về Dashboard quay về Thưởng (hiện lại thanh dưới)', async ({ page }) => {

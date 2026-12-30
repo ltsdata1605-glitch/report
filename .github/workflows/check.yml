@@ -104,10 +104,9 @@ jobs:
   # Test E2E (Playwright). Tách JOB RIÊNG, chạy song song với `check`, để khi đỏ thì biết ngay
   # hỏng ở tầng nào mà không phải đọc log chung.
   #
-  # VÌ SAO CẦN: ngày 2026-09-18 phát hiện `tests/e2e/helpers/seed.ts` dùng selector đã lỗi thời nên
-  # dán dữ liệu vào hư không MÀ KHÔNG BÁO LỖI — `bi-competition.spec.ts` (4 test) và
-  # `xss-header-sanitization.spec.ts` cùng hỏng, mỗi test treo 60 giây. Test chống XSS không hề
-  # kiểm gì suốt thời gian đó. Không có CI chạy E2E thì lớp lỗi này nằm im vô thời hạn.
+  # VÌ SAO CẦN: ngày 2026-09-18 phát hiện một helper dùng selector đã lỗi thời nên dán dữ liệu vào
+  # hư không MÀ KHÔNG BÁO LỖI — 5 test cùng hỏng, trong đó có test chống XSS, không hề kiểm gì suốt
+  # thời gian đó. Không có CI chạy E2E thì lớp lỗi này nằm im vô thời hạn.
   #
   # ⚠️ MỖI SPEC MỘT BƯỚC RIÊNG (đổi 2026-09-18). Trước đây cả 7 spec chạy trong 1 bước; job đỏ 2
   # lượt liên tiếp mà KHÔNG đọc được log (GitHub bắt buộc xác thực để tải log Actions, kể cả repo
@@ -158,11 +157,12 @@ jobs:
           exit 1
 
       # CỐ Ý liệt kê tường minh, KHÔNG chạy cả thư mục. Tiêu chí: chỉ những spec chạy được bằng
-      # Chế độ Dùng Thử + dữ liệu giả, không cần đăng nhập thật hay hồ sơ dữ liệu thật.
+      # phiên giả phía test (tests/e2e/helpers/phienGia.ts) hoặc harness + dữ liệu giả, không cần
+      # đăng nhập thật hay hồ sơ dữ liệu thật.
       # Đã đo ngày 2026-09-18 ở máy dev (kể cả bản clone sạch, `CI=true`): 22 test, 2,7 phút, XANH.
       #
       # KHÔNG đưa vào (và lý do):
-      #   real-data*.spec.ts, table-rules, ui-baseline  → cần hồ sơ dữ liệu THẬT (tự `test.skip`
+      #   spec dùng helpers/realDataContext.ts          → cần hồ sơ dữ liệu THẬT (tự `test.skip`
       #                                                   trên CI nhưng chạy vô ích ở máy dev)
       #   csp-sweep, system-traffic-stats,              → cần mạng/Firebase thật
       #   pending-approvals-poll-rate,                  → chạy 2,5 phút chỉ để đếm nhịp
@@ -177,10 +177,8 @@ jobs:
 
       # (2026-10-12) Bỏ bước pivot-table: chủ dự án gỡ hẳn bảng phân tích động (PivotTable) cùng spec ở d1b4294 — bước
       # còn trỏ vào file đã xoá nên Playwright báo "No tests found" và làm đỏ cả job e2e.
-
-      - name: 'E2E: phan-tich-performance-modal'
-        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx playwright test tests/e2e/phan-tich-performance-modal.spec.ts --output=test-results/phan-tich-performance-modal
+      # (2026-12-30) Bỏ 13 spec của màn Phân tích và Report BI cùng bước của chúng: chủ dự án đã xoá hai màn đó (eb1fa51, 2026-11-14)
+      # và duyệt xoá test theo. Danh sách ở implementation_plan.md, mục "Xoá test của màn Phân tích và Report BI".
 
       - name: 'E2E: iframe-tabs-csp'
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
@@ -189,10 +187,6 @@ jobs:
       - name: 'E2E: check-thuong-top-feature'
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
         run: npx playwright test tests/e2e/check-thuong-top-feature.spec.ts --output=test-results/check-thuong-top-feature
-
-      - name: 'E2E: bi-competition'
-        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx playwright test tests/e2e/bi-competition.spec.ts --output=test-results/bi-competition
 
       # Thêm 2026-09-30: ảnh QR (qr.sepay.vn) nay do test tự phục vụ → không phụ thuộc mạng ngoài.
       - name: 'E2E: tax-qr-and-export'
@@ -211,17 +205,9 @@ jobs:
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
         run: npx playwright test tests/e2e/bi-sync-kiem-phien-ban.spec.ts --output=test-results/bi-sync-kiem-phien-ban
 
-      - name: 'E2E: bi-auto-sync-xong-dong-modal'
-        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx playwright test tests/e2e/bi-auto-sync-xong-dong-modal.spec.ts --output=test-results/bi-auto-sync-xong-dong-modal
-
-      - name: 'E2E: bi-sync-cap-nhat-xong-tu-chay-tiep'
-        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx playwright test tests/e2e/bi-sync-cap-nhat-xong-tu-chay-tiep.spec.ts --output=test-results/bi-sync-cap-nhat-xong-tu-chay-tiep
-
       - name: 'E2E: bi-sync-luy-ke'
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx playwright test tests/e2e/bi-sync-luy-ke.spec.ts tests/e2e/bi-auto-luy-ke-dashboard.spec.ts --output=test-results/bi-sync-luy-ke
+        run: npx playwright test tests/e2e/bi-sync-luy-ke.spec.ts --output=test-results/bi-sync-luy-ke
 
       - name: 'E2E: bi-sync-chi-tab-lam-viec'
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
@@ -251,13 +237,6 @@ jobs:
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
         run: npx playwright test tests/e2e/hen-gio-bi-va-bo-lo.spec.ts --output=test-results/hen-gio-bi-va-bo-lo
 
-      - name: 'E2E: bi-chuyen-che-do-khong-sap'
-        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx playwright test tests/e2e/bi-chuyen-che-do-khong-sap.spec.ts --output=test-results/bi-chuyen-che-do-khong-sap
-
-      - name: 'E2E: xss-header-sanitization'
-        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx playwright test tests/e2e/xss-header-sanitization.spec.ts --output=test-results/xss-header-sanitization
       # Giao diện chuẩn Apple (KE_HOACH_GIAO_DIEN_APPLE.md GĐ9, 2026-10-13): lưới an toàn của các giai đoạn GĐ0–GĐ8. Quét khung app 6 cỡ
       # màn (không tràn ngang, không đè nhau, vùng chạm ≥ 44px, chữ ≥ 11px — DA_BIET nay trống: vi phạm MỚI là đỏ), toast một hệ,
       # thanh trên/thanh tab, component lớp Apple, các màn mini-app đã làm lại, công tắc dùng chung.
@@ -309,16 +288,7 @@ jobs:
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
         run: npx playwright test tests/e2e/gd10-xac-nhan-va-bang.spec.ts --output=test-results/gd10-xac-nhan-va-bang
 
-      # (2026-10-22) Khoá 29 lỗi từ 2 video iPhone gốc (KE_HOACH_GIAO_DIEN_APPLE.md mục 1) — trước đây nằm ngoài CI, không chạy lại sau
-      # GĐ10 (đo 22/10: 21/21 xanh, 2,8 phút) — + bài mở lạnh Phân tích + 3 bài từng cũ đi ngoài CI mà không ai biết.
-      - name: 'E2E: phan-tich-gd5'
-        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx playwright test tests/e2e/phan-tich-gd5.spec.ts --output=test-results/phan-tich-gd5
-
-      - name: 'E2E: phan-tich-gd5b'
-        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx playwright test tests/e2e/phan-tich-gd5b.spec.ts --output=test-results/phan-tich-gd5b
-
+      # (2026-10-22) Khoá các lỗi từ 2 video iPhone gốc (KE_HOACH_GIAO_DIEN_APPLE.md mục 1), phần còn áp dụng cho màn đang sống.
       - name: 'E2E: report-bi-gd6'
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
         run: npx playwright test tests/e2e/report-bi-gd6.spec.ts --output=test-results/report-bi-gd6
@@ -331,21 +301,9 @@ jobs:
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
         run: npx playwright test tests/e2e/mobile-settings-compact.spec.ts --output=test-results/mobile-settings-compact
 
-      - name: 'E2E: phan-tich-mo-lanh-khong-cho-cau-hinh'
-        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx playwright test tests/e2e/phan-tich-mo-lanh-khong-cho-cau-hinh.spec.ts --output=test-results/phan-tich-mo-lanh-khong-cho-cau-hinh
-
       - name: 'E2E: analysis-only-all-in-one'
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
         run: npx playwright test tests/e2e/analysis-only-all-in-one.spec.ts --output=test-results/analysis-only-all-in-one
-
-      - name: 'E2E: bi-competition-bonus-col'
-        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx playwright test tests/e2e/bi-competition-bonus-col.spec.ts --output=test-results/bi-competition-bonus-col
-
-      - name: 'E2E: bi-nhan-vien-theo-sieu-thi'
-        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx playwright test tests/e2e/bi-nhan-vien-theo-sieu-thi.spec.ts --output=test-results/bi-nhan-vien-theo-sieu-thi
 
       # Đỏ thì phải xem được ảnh chụp + trace, nếu không thì chỉ có dòng lỗi trần, rất khó lần.
       # Kèm cả log dev server: nếu Vite chết giữa chừng thì mọi spec sau đó đỏ vì lý do CHUNG, và
@@ -399,9 +357,6 @@ jobs:
       - name: 'WebKit: smoke'
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
         run: npx playwright test tests/e2e/smoke.spec.ts --project=webkit --output=test-results/wk-smoke
-      - name: 'WebKit: lưu dữ liệu ngoài luồng chính (Worker + IndexedDB)'
-        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx playwright test tests/e2e/luu-du-lieu-ngoai-luong-chinh.spec.ts --project=webkit --output=test-results/wk-luu
       - name: 'WebKit: xuất hàng loạt điện thoại chia sẻ một lần'
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
         run: npx playwright test tests/e2e/xuat-hang-loat-dien-thoai-chia-se-mot-lan.spec.ts --project=webkit --output=test-results/wk-chia-se
