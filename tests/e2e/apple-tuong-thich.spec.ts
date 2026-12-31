@@ -57,7 +57,10 @@ const DO_KHUNG = (camUng: boolean) => {
     const ten = (el: Element) => (el.getAttribute('aria-label') || el.getAttribute('title') || (el.textContent || '').trim() || el.tagName.toLowerCase())
         .replace(/\s+/g, ' ').slice(0, 24);
     // Vùng chạm thật = khung ∪ ::after (một số nút nới vùng chạm vô hình bằng ::after).
-    const vungCham = (el: Element) => {
+    // Ô nhập không có ::after được → vùng chạm là của <label> bọc nó (chạm vào đâu trong nhãn cũng vào ô; bấm thật ở
+    // check-thuong-mobile-topbar.spec.ts). Ô không có nhãn bọc thì vẫn đo chính nó như cũ.
+    const vungCham = (goc: Element) => {
+        const el = (goc.matches('input, select') && goc.closest('label')) || goc;
         const r = el.getBoundingClientRect(); const af = getComputedStyle(el, '::after');
         if (af.content === 'none' || af.position !== 'absolute') return { w: r.width, h: r.height };
         const px = (v: string) => (v === 'auto' ? 0 : parseFloat(v) || 0);

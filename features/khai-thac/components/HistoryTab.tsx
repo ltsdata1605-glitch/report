@@ -214,7 +214,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({ reports, fields, onEdit,
                         variant="secondary"
                         size="sm"
                         onClick={() => setConfirmClear(true)}
-                        leftIcon={<AppIcon name="delete" size="sm" />}
+                        leftIcon={<AppIcon name="delete" size="md" />}
                         className="ycx-hit h-8 px-3 rounded-full text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold"
                     >
                         Xoá toàn bộ nhật ký

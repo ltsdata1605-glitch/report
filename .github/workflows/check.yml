@@ -184,6 +184,11 @@ jobs:
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
         run: npx playwright test tests/e2e/iframe-tabs-csp.spec.ts --output=test-results/iframe-tabs-csp
 
+      # Thêm 2026-12-30: thanh trên iPhone tràn từ 16/11 mà không ai biết vì spec này nằm ngoài CI.
+      - name: 'E2E: check-thuong-mobile-topbar'
+        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
+        run: npx playwright test tests/e2e/check-thuong-mobile-topbar.spec.ts --output=test-results/check-thuong-mobile-topbar
+
       - name: 'E2E: check-thuong-top-feature'
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
         run: npx playwright test tests/e2e/check-thuong-top-feature.spec.ts --output=test-results/check-thuong-top-feature

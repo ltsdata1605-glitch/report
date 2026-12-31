@@ -402,6 +402,12 @@ export const CheckThuongView: React.FC = () => {
         </TopBarActions>
     );
 
+    // Tab Tra cứu còn 2 ô mã kho trên cùng thanh: dưới 520px, 2 tab CHƯA chọn chỉ còn icon (nhãn ở aria-label/title), không thì thanh rộng hơn
+    // màn iPhone 20px và tiêu đề còn chữ "C…" (đo 2026-12-30). Ở Top / Nhóm không có ô mã kho nên nhãn vẫn hiện.
+    const anNhanTab = activeSubTab === 'search';
+    const demTab = anNhanTab ? 'w-8 px-0 min-[520px]:w-auto min-[520px]:px-2' : 'px-2';
+    const lopNhanTab = anNhanTab ? 'hidden min-[520px]:inline' : undefined;
+
     const renderMobileSearchBar = () => (
         <div data-thay-tieu-de="" className="flex items-center gap-1 shrink-0 ml-auto justify-end">
             {/* CỤM NÚT CHUYỂN TAB: TRA CỨU / TOP THƯỞNG — Đồng bộ kích thước capsule 34px / nút 32px chuẩn Zalo/iOS */}
@@ -410,7 +416,7 @@ export const CheckThuongView: React.FC = () => {
                     variant="tab"
                     size="none"
                     onClick={() => setActiveSubTab('search')}
-                    className={`flex items-center justify-center gap-1 w-[var(--btn-height-icon)] h-[var(--btn-height-icon)] min-w-[32px] min-h-[32px] p-0 text-xs ycx-hit rounded-full font-bold transition-all ${
+                    className={`flex items-center justify-center gap-1 w-[var(--btn-height-icon)] h-[var(--btn-height-icon)] min-w-[32px] min-h-[32px] p-0 min-[700px]:w-auto min-[700px]:px-2 text-xs ycx-hit rounded-full font-bold transition-all ${
                         activeSubTab === 'search'
                             ? 'bg-white dark:bg-slate-700 text-sky-600 dark:text-sky-400 shadow-xs'
                             : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/50'
@@ -419,14 +425,14 @@ export const CheckThuongView: React.FC = () => {
                     aria-label="Tra cứu"
                 >
                     <AppIcon name="search" size="sm" />
-                    <span className="hidden min-[520px]:inline">Tra cứu</span>
+                    <span className="hidden min-[700px]:inline">Tra cứu</span>
                 </Button>
 
                 <Button
                     variant="tab"
                     size="none"
                     onClick={() => setActiveSubTab('leaderboard')}
-                    className={`flex items-center justify-center gap-1 h-8 px-2 text-xs ycx-hit rounded-full font-bold transition-all ${
+                    className={`flex items-center justify-center gap-1 h-8 ${demTab} text-xs ycx-hit rounded-full font-bold transition-all ${
                         activeSubTab === 'leaderboard'
                             ? 'bg-gradient-to-r from-amber-500 to-amber-300 text-slate-950 shadow-xs font-black'
                             : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/50'
@@ -435,7 +441,7 @@ export const CheckThuongView: React.FC = () => {
                     aria-label="Top thưởng"
                 >
                     <AppIcon name="trophy" size="sm" />
-                    <span>Top</span>
+                    <span className={lopNhanTab}>Top</span>
                     <span className="hidden min-[600px]:inline"> thưởng</span>
                 </Button>
 
@@ -443,7 +449,7 @@ export const CheckThuongView: React.FC = () => {
                     variant="tab"
                     size="none"
                     onClick={() => setActiveSubTab('group-leaderboard')}
-                    className={`flex items-center justify-center gap-1 h-8 px-2 text-xs ycx-hit rounded-full font-bold transition-all ${
+                    className={`flex items-center justify-center gap-1 h-8 ${demTab} text-xs ycx-hit rounded-full font-bold transition-all ${
                         activeSubTab === 'group-leaderboard'
                             ? 'bg-gradient-to-r from-indigo-500 to-indigo-300 text-slate-950 shadow-xs font-black'
                             : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/50'
@@ -452,41 +458,47 @@ export const CheckThuongView: React.FC = () => {
                     aria-label="Top nhóm"
                 >
                     <AppIcon name="layers" size="sm" />
-                    <span>Nhóm</span>
+                    <span className={lopNhanTab}>Nhóm</span>
                 </Button>
             </div>
 
             {/* CỤM Ô NHẬP MÃ KHO (KHI Ở TAB TRA CỨU) */}
             {activeSubTab === 'search' && (
-                <div className="flex items-center rounded-full overflow-hidden h-[34px] min-h-[34px] p-0.5 bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 shadow-2xs shrink-0">
-                    <input
-                        type="text"
-                        placeholder="Kho 1"
-                        className="w-10 min-[400px]:w-11 min-[430px]:w-13 sm:w-20 h-8 px-0.5 text-[13px] rounded-full font-bold text-center text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal bg-transparent focus:bg-slate-50 dark:focus:bg-slate-700 focus:shadow-xs focus:outline-none transition-colors"
-                        value={codes.code1}
-                        onChange={(e) => handleCodeChange('code1', e.target.value)}
-                    />
+                <div className="flex items-center rounded-full h-[34px] min-h-[34px] p-0.5 bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 shadow-2xs shrink-0">
+                    {/* <label class="ycx-hit">: chạm quanh ô (44px) cũng vào ô, chiều cao nhìn thấy giữ 32px. Viên bọc ngoài không được
+                        overflow-hidden — cắt mất vùng chạm đó. */}
+                    <label className="ycx-hit flex">
+                        <input
+                            type="text"
+                            placeholder="Kho 1"
+                            aria-label="Mã kho 1"
+                            className="w-10 min-[400px]:w-11 min-[430px]:w-12 sm:w-20 h-8 px-0.5 text-[13px] rounded-full font-bold text-center text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal bg-transparent focus:bg-slate-50 dark:focus:bg-slate-700 focus:shadow-xs focus:outline-none transition-colors"
+                            value={codes.code1}
+                            onChange={(e) => handleCodeChange('code1', e.target.value)}
+                        />
+                    </label>
                     <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 shrink-0 mx-0.5" />
-                    <div className="relative flex items-center">
+                    <label className="ycx-hit flex">
                         <input
                             type="text"
                             placeholder="Kho 2"
-                            className={`${codes.code2 ? 'w-12 pr-5 pl-0.5 text-[13px]' : 'w-10 min-[400px]:w-11 min-[430px]:w-13 sm:w-20 px-0.5 text-[13px]'} h-8 font-bold text-center text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal bg-transparent focus:bg-slate-50 dark:focus:bg-slate-700 focus:shadow-xs focus:outline-none transition-colors rounded-full`}
+                            aria-label="Mã kho 2"
+                            className={`${codes.code2 ? 'w-10' : 'w-10 min-[400px]:w-11 min-[430px]:w-12 sm:w-20'} px-0.5 text-[13px] h-8 font-bold text-center text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal bg-transparent focus:bg-slate-50 dark:focus:bg-slate-700 focus:shadow-xs focus:outline-none transition-colors rounded-full`}
                             value={codes.code2}
                             onChange={(e) => handleCodeChange('code2', e.target.value)}
                         />
-                        {codes.code2 && (
-                            <Button
-                                variant="ghost" size="icon-xs"
-                                onClick={() => handleCodeChange('code2', '')}
-                                className="absolute right-0.5 rounded-full text-rose-500 hover:text-rose-600 active:scale-95 flex"
-                                title="Xoá mã kho đang so sánh"
-                                aria-label="Xoá mã kho đang so sánh"
-                            >
-                                <AppIcon name="reset" size="xs" />
-                            </Button>
-                        )}
-                    </div>
+                    </label>
+                    {codes.code2 && (
+                        <Button
+                            variant="ghost" size="icon-xs"
+                            onClick={() => handleCodeChange('code2', '')}
+                            className="-ml-1 rounded-full text-rose-500 hover:text-rose-600 active:scale-95 flex"
+                            title="Xoá mã kho đang so sánh"
+                            aria-label="Xoá mã kho đang so sánh"
+                        >
+                            <AppIcon name="reset" size="xs" />
+                        </Button>
+                    )}
                 </div>
             )}
         </div>

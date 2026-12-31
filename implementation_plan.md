@@ -9994,7 +9994,7 @@ Cần tài khoản test: chỉ bài thứ hai của dem-luot-truy-cap (đã có 
 - liquid-glass-khung: phép kiểm AUD-002 "không tự chụp ảnh Chi Tiết Theo Kho" (bảng này chỉ có ở Phân tích).
 - duong-ke-doc-mong: cột DTQĐ (tab Thưởng ẩn cột doanh thu từ 51e7c79); các vòng lặp quét tab bỏ 2 tab Phân tích, Report BI và thêm tab Thưởng.
 
-### Lỗi thật của app do các bài này bắt được (CHƯA sửa, chờ chủ dự án)
+### Lỗi thật của app do các bài này bắt được (đã sửa cả 4 — mục "Sửa 4 lỗi app" cuối file)
 1. Check thưởng có dữ liệu, iPhone: thanh trên tràn (20px ở 375, 2px ở 393; ở 440 tiêu đề chỉ còn ~20px, đọc được một chữ — gd7-mini-app), nút chuông / "Khác" ra ngoài màn — nút thứ ba "Nhóm" thêm ở 0b38df4 (16/11). Kèm ô
    mã kho vùng chạm < 44px. → apple-tuong-thich (cả WebKit).
 2. Báo cáo khai thác: icon "Thêm mục" cỡ `sm` (16px điện thoại / 14px laptop), chuẩn là `md` (2f65905, 08/11); điện thoại thêm icon thanh đáy (xem
@@ -10068,3 +10068,20 @@ gọi), tự chạy tiếp sau khi cập nhật userscript từ Report BI, hỏi
 - `check.yml`: e2e 114 đạt / 5 đỏ / 1 bỏ qua (13 phút, trước quá hạn 40 phút); e2e-webkit 31 đạt / 1 đỏ; rules đạt; unit 1795 đạt / 3 đỏ (S06).
 - 6 bài e2e đỏ đều ở mục "Lỗi thật": số 1 → apple-tuong-thich (Chromium, WebKit), gd7-mini-app; số 2 → icon-audit-man-goc ×2; số 3 → analysis-only-all-in-one.
 - `design-audit.yml` (28,5 phút): 1 đạt / 3 đỏ, đều ở mục "Lỗi thật": số 2 ("Báo cáo ngay" 16px, điện thoại) và số 4 ("Khôi phục avatar mặc định", 2 cỡ màn).
+
+## Sửa 4 lỗi app do test bắt được (2026-12-31, chủ dự án duyệt)
+
+1. **Check thưởng, thanh trên iPhone** (`CheckThuongView.tsx`): giữ "1 thanh bar duy nhất". Ở tab Tra cứu, dưới 520px, hai tab chưa chọn (Top, Nhóm) chỉ còn
+   icon; sang Top / Nhóm thì chữ hiện lại. Nút xoá mã kho 2 nằm sát ô, ô mã kho 2 bỏ phần đệm thừa. Đo: 375–440px vừa màn, cả khi nhập hai kho (trước tràn
+   20px ở 375, và lọt chuông ở 430 khi có kho 2). Tiêu đề đủ chữ ở 440. Còn hẹp: 375px + hai kho, tiêu đề chỉ còn "C…" (đủ nút là ưu tiên).
+   - Ô mã kho bọc `<label class="ycx-hit">`: vùng chạm 44px, cỡ nhìn thấy giữ 32px. Bỏ `overflow-hidden` của viên bọc (nó cắt mất vùng chạm).
+   - iPad: chữ "Tra cứu" tràn khỏi nút 32px, đè lên nút Top → nút tự rộng theo chữ, từ 700px mới hiện chữ.
+2. **Báo cáo khai thác**: icon trong nút có chữ về `md` ("Thêm mục", "Báo cáo", "Báo cáo ngay", viên xem trước, "Xuất ảnh", "Xoá toàn bộ nhật ký").
+3. **Nạp danh sách nhân viên, tab Thưởng**: `nhapFileNhanVien` trả thêm số người + bộ phận bị bỏ qua; thông báo có dòng "Chỉ lấy BP All In One — bỏ qua 3 người
+   thuộc BP Bảo Vệ, BP Kho". Cách lọc giữ nguyên.
+4. **Hộp Ảnh đại diện**: icon "Khôi phục avatar mặc định" về `md`.
+
+**Test:** `check-thuong-mobile-topbar` thêm 2 bài (vừa màn ở 8 cỡ × 4 tab con; bấm thật sát trên/dưới ô mã kho), cả hai đỏ trên code cũ; đưa spec này vào `check.yml`.
+`apple-tuong-thich`: vùng chạm của ô nhập đo theo `<label>` bọc nó. `check-thuong-top-feature` (bài 4 thẻ KPI): chờ thông báo "Đã nạp" tắt rồi mới bấm Top.
+
+**Thấy nhưng không sửa (ngoài 4 lỗi):** Báo cáo khai thác ở 390px, ô "Chiến giá" chữ chạm mép phải; nút tên nhân viên ở đó còn icon 14px.

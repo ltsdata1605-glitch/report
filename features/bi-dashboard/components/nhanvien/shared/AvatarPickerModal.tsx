@@ -96,7 +96,7 @@ export const AvatarPickerModal: React.FC<AvatarPickerModalProps> = ({
                         disabled={isProcessing || !currentAvatarSrc}
                         className="text-xs text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 gap-1.5"
                     >
-                        <AppIcon name="reset" size="sm" />
+                        <AppIcon name="reset" size="md" />
                         <span>Khôi phục avatar mặc định</span>
                     </Button>
                     <Button

@@ -193,7 +193,7 @@ export const GroupSection: React.FC<GroupSectionProps> = ({
                         title="Thêm mục mới"
                         className="ycx-hit flex items-center gap-1 font-semibold text-xs text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 px-2.5 py-1 rounded-full transition-colors active:scale-95"
                     >
-                        <AppIcon name="add" size="sm" />
+                        <AppIcon name="add" size="md" />
                         <span>Thêm mục</span>
                     </Button>
                 }

@@ -127,3 +127,68 @@ test('Check thưởng màn hình 600px (tablet/máy gập): hiện đầy đủ 
     await page.evaluate(() => document.querySelectorAll('[data-toast], [data-sonner-toast], [role="status"], [class*="toast"]').forEach(e => e.remove()));
     await topbar.screenshot({ path: test.info().outputPath('check-thuong-600px.png') });
 });
+
+/**
+ * 2026-12-30: nút "Nhóm" (0b38df4) làm thanh rộng hơn màn — 20px ở iPhone SE, chuông và "Khác" lọt ra ngoài, tiêu đề còn "C…"; nhập mã kho
+ * thứ hai thì lọt cả ở 440px. Quét từng cỡ máy × từng tab con, gồm iPad (chữ "Tra cứu" từng tràn khỏi nút 32px, đè lên nút bên cạnh).
+ */
+test('Check thưởng: thanh trên vừa màn ở mọi cỡ iPhone + iPad, một kho và hai kho', async ({ page }) => {
+    await moCheckThuong(page);
+    await napFileThuong(page, taoFileThuong(['910 - ĐML Hùng Vương', '911 - ĐML Tân Hiệp']));
+    const topbar = page.locator('[data-app-chrome="topbar"]');
+    const khe = topbar.locator('#mobile-topbar-actions');
+    const buoc: [string, () => Promise<unknown>][] = [
+        ['một kho', () => khe.getByRole('button', { name: 'Tra cứu', exact: true }).click()],
+        ['hai kho', () => khe.locator('input[placeholder="Kho 2"]').fill('911')],
+        ['Top thưởng', () => khe.getByRole('button', { name: 'Top thưởng', exact: true }).click()],
+        ['Top nhóm', () => khe.getByRole('button', { name: 'Top nhóm', exact: true }).click()],
+    ];
+    const loi: string[] = [];
+    for (const [ten, mo] of buoc) {
+        await mo();
+        for (const w of [375, 390, 393, 402, 430, 440, 744, 820]) {
+            await page.setViewportSize({ width: w, height: 850 });
+            await page.waitForTimeout(300);
+            const r = await topbar.evaluate((bar, rong) => {
+                const o = Array.from(bar.querySelectorAll('button, input')).filter(e => e.getBoundingClientRect().width > 0);
+                return {
+                    tranTrang: document.documentElement.scrollWidth - rong,
+                    lotMan: o.filter(e => { const b = e.getBoundingClientRect(); return b.left < -0.5 || b.right > rong + 0.5; }).map(e => e.getAttribute('aria-label') || e.getAttribute('title')),
+                    // Chữ/icon của nút tab không được rộng hơn chính nút đó
+                    tranNut: Array.from(bar.querySelectorAll('#mobile-topbar-actions button')).filter(e => {
+                        const n = e.getBoundingClientRect();
+                        return Array.from(e.children).some(c => { const b = c.getBoundingClientRect(); return b.width > 0 && (b.left < n.left - 1 || b.right > n.right + 1); });
+                    }).map(e => e.getAttribute('aria-label')),
+                    tieuDe: bar.querySelector('h1')!.getBoundingClientRect().width,
+                };
+            }, w);
+            if (r.tranTrang > 0 || r.lotMan.length || r.tranNut.length) loi.push(`${ten} @${w}: ${JSON.stringify(r)}`);
+            // 375 + hai kho: chật nhất, tiêu đề được phép ngắn hơn (đủ nút là ưu tiên); còn lại phải đọc được.
+            if (r.tieuDe < (w === 375 && ten === 'hai kho' ? 20 : 36)) loi.push(`${ten} @${w}: tiêu đề còn ${Math.round(r.tieuDe)}px`);
+        }
+    }
+    expect(loi, loi.join('\n')).toEqual([]);
+});
+
+test('Check thưởng: chạm sát trên/dưới ô mã kho vẫn vào ô; chạm vào mã kho 2 không làm mất mã', async ({ page }) => {
+    await moCheckThuong(page);
+    await napFileThuong(page, taoFileThuong(['910 - ĐML Hùng Vương', '911 - ĐML Tân Hiệp']));
+    await expect(page.getByText(/Đã nạp.*file/)).toHaveCount(0, { timeout: 15_000 }); // thông báo nổi đè lên thanh trên vài giây đầu
+    const khe = page.locator('#mobile-topbar-actions');
+    for (const o of ['Kho 1', 'Kho 2']) {
+        const oNhap = khe.locator(`input[placeholder="${o}"]`);
+        for (const lech of [-5, 5]) {
+            await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+            const h = (await oNhap.boundingBox())!;
+            await page.touchscreen.tap(h.x + h.width / 2, lech < 0 ? h.y + lech : h.y + h.height + lech);
+            await expect(oNhap, `${o}, chạm lệch ${lech}px`).toBeFocused();
+        }
+    }
+    const kho2 = khe.locator('input[placeholder="Kho 2"]');
+    await kho2.fill('911');
+    const h = (await kho2.boundingBox())!;
+    await page.touchscreen.tap(h.x + h.width / 2, h.y + h.height / 2);
+    await expect(kho2).toHaveValue('911');
+    await khe.getByRole('button', { name: 'Xoá mã kho đang so sánh' }).click();
+    await expect(kho2).toHaveValue('');
+});

@@ -87,7 +87,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({ reports, fields, sta
                     variant="secondary"
                     size="sm"
                     className="ycx-hit h-9 px-3 rounded-full font-semibold shadow-2xs hover:border-sky-300"
-                    leftIcon={<AppIcon name="share" size="sm" />}
+                    leftIcon={<AppIcon name="share" size="md" />}
                     onClick={() => shareElementAsImage(captureRef.current, `bieu-do-${new Date().toISOString().slice(0, 10)}.png`, 'Báo cáo doanh số cá nhân')}
                 >
                     Xuất ảnh

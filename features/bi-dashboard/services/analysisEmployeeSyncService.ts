@@ -411,13 +411,19 @@ export async function getAnalysisEmployees(): Promise<AnalysisEmployeesPayload |
     return null;
 }
 
+/** Kết quả nhập file: kèm số người bị bỏ qua + bộ phận của họ để màn hình báo rõ vì sao danh sách ít hơn file. */
+export interface KetQuaNhapNhanVien extends AnalysisEmployeesPayload {
+    skippedCount: number;
+    skippedDepartments: string[];
+}
+
 /**
  * Nhập file nhân viên (Excel phân ca) trực tiếp từ BI: parse file → cập nhật
  * departmentMap → gọi saveAnalysisEmployees. Dùng cùng logic parse với
  * services/dataService.ts → processShiftFile nhưng tự chứa để không vi phạm
  * cách ly (BI không import services/ gốc trừ firebase.ts và ngoại lệ khai báo).
  */
-export async function nhapFileNhanVien(file: File, maKho?: string): Promise<AnalysisEmployeesPayload> {
+export async function nhapFileNhanVien(file: File, maKho?: string): Promise<KetQuaNhapNhanVien> {
     const data = await file.arrayBuffer();
     const XLSX = await import('xlsx');
     const workbook = XLSX.read(data, { type: 'array' });
@@ -471,20 +477,29 @@ export async function nhapFileNhanVien(file: File, maKho?: string): Promise<Anal
 
     // Chỉ giữ BP All In One (như processShiftFile + keepOnlyAllInOne của Phân tích)
     const allInOneMap: Record<string, string> = {};
+    const boPhanBoQua = new Set<string>();
     for (const [id, raw] of Object.entries(map)) {
         const dept = raw.split(';;')[0].trim();
         const normalized = dept.normalize('NFD').replace(/[̀-ͯ]/g, '')
             .replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]/g, '');
         if (normalized.includes('allinone')) {
             allInOneMap[id] = raw;
+        } else {
+            boPhanBoQua.add(dept);
         }
     }
-    const finalMap = Object.keys(allInOneMap).length > 0 ? allInOneMap : map;
+    const coAllInOne = Object.keys(allInOneMap).length > 0;
+    const finalMap = coAllInOne ? allInOneMap : map;
 
     // Thay thế departmentMap cũ (không merge) + lưu danh sách nhân viên
     await saveSetting('departmentMap', finalMap);
     const employees = convertDepartmentMapToEmployees(finalMap);
-    return saveAnalysisEmployees(employees, undefined, true);
+    const payload = await saveAnalysisEmployees(employees, undefined, true);
+    return {
+        ...payload,
+        skippedCount: Object.keys(map).length - Object.keys(finalMap).length,
+        skippedDepartments: coAllInOne ? Array.from(boPhanBoQua).sort() : [],
+    };
 }
 
 /**

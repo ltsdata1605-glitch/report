@@ -359,8 +359,8 @@ export const ReportEntryTab: React.FC<ReportEntryTabProps> = ({
                     className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100/90 dark:bg-slate-800/90 hover:bg-slate-200/80 dark:hover:bg-slate-700/80 border border-slate-200/80 dark:border-slate-700/80 text-left min-w-0 flex-1 transition-all active:scale-95 cursor-pointer"
                     aria-label="Xem trước tóm tắt báo cáo"
                 >
-                    <span className="w-6 h-6 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                        <AppIcon name="report" size="xs" />
+                    <span className="w-7 h-7 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                        <AppIcon name="report" size="md" />
                     </span>
                     <div className="min-w-0 flex-1">
                         <div className="text-[12px] font-bold text-slate-800 dark:text-slate-200 truncate leading-tight">
@@ -389,7 +389,7 @@ export const ReportEntryTab: React.FC<ReportEntryTabProps> = ({
                         variant="primary"
                         onClick={onSubmit}
                         isLoading={isSaving}
-                        leftIcon={<AppIcon name="copy" size="sm" />}
+                        leftIcon={<AppIcon name="copy" size="md" />}
                         className="ycx-hit h-10 px-4 rounded-full font-bold bg-sky-600 hover:bg-sky-500 text-white shadow-md shadow-sky-600/25 active:scale-95 text-xs sm:text-[13px]"
                     >
                         Báo cáo
@@ -419,7 +419,7 @@ export const ReportEntryTab: React.FC<ReportEntryTabProps> = ({
                                 onSubmit();
                             }}
                             isLoading={isSaving}
-                            leftIcon={<AppIcon name="copy" size="sm" />}
+                            leftIcon={<AppIcon name="copy" size="md" />}
                             className="h-10 rounded-full font-bold bg-sky-600 hover:bg-sky-500 text-white shadow-md shadow-sky-600/25"
                         >
                             Báo cáo ngay

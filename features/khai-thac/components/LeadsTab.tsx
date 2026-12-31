@@ -139,7 +139,7 @@ export const LeadsTab: React.FC<LeadsTabProps> = ({ leads, staffName, onAdd, onU
                                     className="h-7 w-44 pl-7 pr-2 text-[12px] rounded-control bg-white dark:bg-slate-850" fullWidth={false} />
                             </div>
                             {leads.length > 0 && (
-                                <Button variant="secondary" size="sm" className="ycx-hit h-7 px-2.5 text-[11px] rounded-full" leftIcon={<AppIcon name="share" size="xs" />}
+                                <Button variant="secondary" size="sm" className="ycx-hit h-7 px-2.5 text-[11px] rounded-full" leftIcon={<AppIcon name="share" size="md" />}
                                     onClick={() => shareElementAsImage(listRef.current, `khach-hang-${new Date().toISOString().slice(0, 10)}.png`, 'Danh sách khách hàng')}>
                                     Xuất ảnh
                                 </Button>

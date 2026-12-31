@@ -131,6 +131,9 @@ test.describe('Check Thưởng — Top thưởng (component React)', () => {
         const oNapFile = page.locator('input[type="file"][accept*=".xlsx"]').first();
         await oNapFile.waitFor({ state: 'attached', timeout: 30_000 });
         await oNapFile.setInputFiles(tepDuLieuTy());
+        // Thông báo "Đã nạp…" nổi đè lên nút Top ~2,5 s: bấm lúc đó Playwright tự cuộn trang để thử lại, đo toạ độ thẻ giữa lúc cuộn là sai.
+        await expect(page.getByText(/^Đã nạp/).first()).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByText(/^Đã nạp/)).toHaveCount(0, { timeout: 15_000 });
         await page.getByRole('button', { name: /Top thưởng/i }).first().click({ timeout: 20_000 });
 
         // 1. Grid 4 cột: 4 thẻ KPI nằm cùng một hàng ngang (cùng Y)

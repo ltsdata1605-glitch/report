@@ -96,7 +96,10 @@ export const NhanVien: React.FC<NhanVienProps> = ({ isActive }) => {
         try {
             const result = await nhapFileNhanVien(file);
             toast.dismiss(toastId);
-            toast.success(`Đã nạp ${result.totalCount} nhân viên từ "${file.name}"!`);
+            toast.success(`Đã nạp ${result.totalCount} nhân viên từ "${file.name}"!`, result.skippedCount > 0 ? {
+                description: `Chỉ lấy BP All In One — bỏ qua ${result.skippedCount} người thuộc ${result.skippedDepartments.join(', ')}`,
+                duration: 7000,
+            } : undefined);
             await loadAnalysisEmployees();
         } catch (err: unknown) {
             toast.dismiss(toastId);
