@@ -18,7 +18,6 @@ import { laIdDocHopLe } from './firestoreDocId';
 import { moTaLoiLine, laHetHanMuc } from './lineErrors';
 import { layHanMuc, uocTinhNotifyCuaBot } from './lineQuota';
 import { vnNow } from './lineBotScheduleDue';
-import { autoRevokeStaleCouponsForBot } from './couponAutoRevoke';
 import { handleWorkflowText, handleWorkflowPostback, decideApprovalForWeb, handleTagText } from './lineWorkflows';
 
 const DEFAULT_REGION = 'asia-southeast1';
@@ -1924,8 +1923,6 @@ async function handleIssueCouponByProductName(params: {
     const { uid, token, replyToken, senderUserId, groupId, eventChatId, productName, category, config, orderId, quoteToken } = params;
 
     await cleanupExpiredCoupons(uid);
-    // Tự động hoàn kho các mã SENT quá 30 phút chưa copy sử dụng
-    await autoRevokeStaleCouponsForBot(uid, token).catch(() => {});
     const snap = await db.collection('line_bots').doc(uid).collection('coupons').get();
 
     // Tự động khôi phục mã bị kẹt do REVOKED hoặc lỗi quoteToken cũ
@@ -3063,8 +3060,6 @@ export const lineBotWebhook = onRequest(
                 if (isTkMatch) {
                     // Dọn dẹp các coupon UNUSED đã quá hạn trước khi thống kê tồn kho
                     await cleanupExpiredCoupons(uid);
-                    // Tự động hoàn kho các mã SENT quá 30 phút chưa copy sử dụng
-                    await autoRevokeStaleCouponsForBot(uid, token).catch(() => {});
 
                     const snap = await db.collection('line_bots').doc(uid).collection('coupons').get();
 

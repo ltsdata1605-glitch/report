@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 /**
  * Audit 2026-10-07 — GĐ1c. Chạy THẬT handler HTTP lineBotWebhook (?action=mark-used / uploadMedia,
  * GET ?mediaId=) trên Firestore giả trong bộ nhớ.
- *  - S06: mark-used cần vé thẻ đúng bot; vé sai/giả bị từ chối, không đổi coupon nào.
+ *  - S06: mark-used đã bỏ (fa87b63) — gọi với vé nào cũng không đổi coupon nào.
  *  - S07: uploadMedia cần ID token, không ghi đè ID có sẵn, chỉ nhận ảnh thật.
  *  - B5 : ảnh lưu với contentType text/html không được phục vụ như HTML.
  */
@@ -51,6 +51,7 @@ vi.mock('../../functions/src/firebaseAdmin', () => ({
 
 const { lineBotWebhook } = await import('../../functions/src/lineBotWebhook');
 const { liffTicket } = await import('../../functions/src/liffTicket');
+const scheduler = await import('../../functions/src/lineBotScheduler');
 
 async function call(method: 'GET' | 'POST', query: Doc, body: Doc = {}, headers: Doc = {}) {
     const out: { status: number; json?: any; body?: any; headers: Doc } = { status: 200, headers: {} };
@@ -78,35 +79,23 @@ beforeEach(() => {
     vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, json: async () => ({}) }));
 });
 
-describe('S06 — mark-used cần vé thẻ', () => {
-    it('vé đúng bot A: chỉ coupon của bot A chuyển USED, bot B giữ nguyên', async () => {
-        const r = await call('POST', { action: 'mark-used', code: 'MOCK1', usedBy: 'Nhân', b: 'botA', t: liffTicket('secret-A', 'MOCK1') });
-        expect(r.json).toMatchObject({ success: true, updatedCount: 1 });
-        expect(store.get('line_bots/botA/filtered_coupons/f1')?.status).toBe('USED');
-        expect(store.get('line_bots/botB/filtered_coupons/f2')?.status).toBe('SENT');
-    });
-
-    it('vé giả / vé của bot khác bị từ chối 403, không đổi gì', async () => {
+// fa87b63 (2026-11-21) bỏ LIFF nên bỏ luôn mark-used; chủ dự án chốt không khôi phục (2026-12-31). Điều S06 bảo vệ vẫn phải đúng:
+// không ai đổi được trạng thái coupon qua đường này, dù cầm vé gì.
+describe('S06 — mark-used đã bỏ', () => {
+    it('vé đúng, vé giả, vé bot khác hay không vé: không coupon nào đổi', async () => {
         for (const q of [
+            { b: 'botA', t: liffTicket('secret-A', 'MOCK1') },
             { b: 'botA', t: 'deadbeef' },
             { b: 'botA', t: liffTicket('secret-B', 'MOCK1') },
             { b: 'botX', t: liffTicket('secret-A', 'MOCK1') },
             { t: liffTicket('secret-A', 'MOCK1') },
+            {},
         ]) {
             const r = await call('POST', { action: 'mark-used', code: 'MOCK1', usedBy: 'Giả', ...q });
-            expect(r.status).toBe(403);
+            expect(r.json?.success).not.toBe(true);
         }
-        expect(store.get('line_bots/botA/filtered_coupons/f1')?.status).toBe('SENT');
-        expect(store.get('line_bots/botB/filtered_coupons/f2')?.status).toBe('SENT');
-    });
-
-    it('thẻ cũ không vé: từ chối sau mốc chuyển tiếp', async () => {
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
-        const r = await call('POST', { action: 'mark-used', code: 'MOCK1', usedBy: 'X' });
-        vi.useRealTimers();
-        expect(r.status).toBe(403);
-        expect(store.get('line_bots/botA/filtered_coupons/f1')?.status).toBe('SENT');
+        expect(store.get('line_bots/botA/filtered_coupons/f1')).toEqual({ code: 'MOCK1', status: 'SENT' });
+        expect(store.get('line_bots/botB/filtered_coupons/f2')).toEqual({ code: 'MOCK1', status: 'SENT' });
     });
 });
 
@@ -211,6 +200,54 @@ describe('D09 — 2 lệnh DUYỆT cùng lúc không cấp 1 mã cho 2 người'
         const recipient = store.get('line_bots/botA/coupons/only')?.recipientId;
         expect(recipient === 'U1' || recipient === 'U2').toBe(true);
         expect(lineTexts.some((t) => t.includes('đã được cấp cho người khác'))).toBe(true);
+    });
+});
+
+// Tự hoàn kho sau 30 phút TẮT 2026-12-31 (chủ dự án): nút "Chạm để copy" không báo lại cho máy chủ nên mã đã lấy vẫn là SENT;
+// trả nó về kho là phát trùng cho người khác.
+describe('mã đã phát không tự về kho', () => {
+    const daPhat = { code: 'DAPHAT01', status: 'SENT', recipientId: 'U1', recipient: 'Người 1', chatId: 'Cgroup', orderId: 'DH1', productName: 'Quạt Senko', type: 'EVENT', category: 'EVENT', sentAt: '2020-01-01T00:00:00.000Z' };
+
+    async function xinMa(userId: string) {
+        const body = { destination: 'Ubot', events: [{ type: 'postback', replyToken: 'r1', source: { type: 'group', groupId: 'Cgroup', userId }, postback: { data: 'action=claim_pmh&cat=EVENT&prod=' + encodeURIComponent('Quạt Senko') } }] };
+        const raw = Buffer.from(JSON.stringify(body));
+        const res: any = { setHeader: () => res, getHeader: () => undefined, status: () => res, json: () => res, send: () => res, end: () => res, on: () => res };
+        await (lineBotWebhook as any)({ method: 'POST', query: { uid: 'botA' }, body, rawBody: raw, headers: { 'x-line-signature': computeLineSignature(raw, 'secret-A') } }, res);
+    }
+
+    beforeEach(() => {
+        lineTexts.length = 0;
+        vi.stubGlobal('fetch', async (_u: string, init?: any) => {
+            try { for (const m of JSON.parse(init?.body ?? '{}').messages ?? []) if (m.text) lineTexts.push(m.text); } catch { /* không phải JSON */ }
+            return { ok: true, status: 200, json: async () => ({ displayName: 'Người 2' }) };
+        });
+        store.set('line_bots/botA/coupons/c9', { ...daPhat });
+    });
+
+    it('lịch 5 phút/lần: mã phát từ lâu giữ nguyên, không nhắn vào nhóm', async () => {
+        await (scheduler.lineBotUserSchedules as unknown as { run: (e: unknown) => Promise<void> }).run({});
+        expect(store.get('line_bots/botA/coupons/c9')).toEqual(daPhat);
+        expect(lineTexts).toEqual([]);
+    });
+
+    it('lệnh tk: mã đã phát không được tính lại là còn', async () => {
+        await lineEvent('tk', 'U2');
+        expect(store.get('line_bots/botA/coupons/c9')).toEqual(daPhat);
+    });
+
+    it('người khác xin đúng sản phẩm: báo hết mã, không phát lại mã đã phát', async () => {
+        await xinMa('U2');
+        expect(store.get('line_bots/botA/coupons/c9')).toEqual(daPhat);
+        expect(lineTexts.some((t) => t.includes('HẾT MÃ'))).toBe(true);
+    });
+
+    it('mã mới trong kho vẫn phát bình thường; người nhận gõ huy thì mã về kho', async () => {
+        store.set('line_bots/botA/coupons/c10', { code: 'CONMOI01', status: 'UNUSED', productName: 'Quạt Senko', type: 'EVENT', category: 'EVENT' });
+        await xinMa('U2');
+        expect(store.get('line_bots/botA/coupons/c10')).toMatchObject({ status: 'SENT', recipientId: 'U2' });
+        await lineEvent('huy CONMOI01', 'U2');
+        expect(store.get('line_bots/botA/coupons/c10')?.status).toBe('UNUSED');
+        expect(store.get('line_bots/botA/coupons/c9')).toEqual(daPhat);
     });
 });
 

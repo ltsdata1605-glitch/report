@@ -1,6 +1,10 @@
 /**
  * Module xử lý Tự Động Hoàn Kho Sau Thời Gian Chờ (30 phút)
- * 
+ *
+ * 🔴 ĐANG TẮT (chủ dự án chốt 2026-12-31): KHÔNG nơi nào gọi module này. Từ fa87b63 (bỏ LIFF) nút "Chạm để copy" không báo lại cho máy
+ * chủ, không mã nào chuyển sang USED nữa → hoàn kho là phát trùng mã đã có người lấy. Chỉ bật lại khi có cách ghi nhận "đã dùng".
+ * Trả mã không dùng về kho: người nhận / Admin gõ "huy <mã>", hoặc nút "Thu hồi về kho" trong app.
+ *
  * Nghiệp vụ: Khi bot phát mã coupon ra nhóm (trạng thái SENT), nếu sau 30 phút nhân viên
  * chưa bấm "Chạm để copy" (mã chưa chuyển sang USED), bot sẽ tự động thu hồi mã về lại kho UNUSED
  * và gửi thông báo nhẹ vào nhóm chat: "Mã đã tự động hoàn kho do chưa được sao chép sử dụng".

@@ -10089,3 +10089,14 @@ gọi), tự chạy tiếp sau khi cập nhật userscript từ Report BI, hỏi
 **Kết quả trên GitHub (a572339, đã vào `main` và lên GitHub Pages 2026-12-31):** `check.yml` trên `main`: e2e 124 đạt / 0 đỏ, e2e-webkit 32 đạt / 0 đỏ; test đơn vị
 còn 3 bài S06 `mark-used` (chờ chủ dự án). `design-audit.yml`: 3 đạt / 1 đỏ — bộ dò hộp thoại bấm "Đổi tài khoản" ở Bot LINE nên rời app sang trang đăng nhập
 Google giữa lúc đo. Đã thêm nút này vào `NUT_NGUY_HIEM` (cùng nhóm đăng nhập / đăng xuất); chạy lại trên máy 2/2 xanh, vẫn 11 lớp nổi ở điện thoại.
+
+## Tắt tự hoàn kho coupon sau 30 phút (2026-12-31, chủ dự án chốt)
+
+**Lỗi:** fa87b63 (21/11) bỏ LIFF → bấm "Chạm để copy" không báo về máy chủ, không mã nào chuyển `USED` nữa; nhưng `couponAutoRevoke` vẫn trả mã `SENT` quá 30 phút
+về kho → mã đã có người lấy bị phát lại cho người khác. Tái hiện bằng webhook thật + Firestore giả (mã của U1 phát lại cho U2).
+**Sửa:** gỡ cả 3 chỗ gọi — `lineBotUserSchedules` (5 phút/lần), lệnh `tk`, lúc phát mã theo sản phẩm. `couponAutoRevoke.ts` giữ lại, đầu file ghi rõ đang tắt.
+**Đánh đổi đã báo chủ dự án:** mã phát ra mà không ai dùng KHÔNG tự về kho; trả bằng `huy <mã>` (người nhận / Admin) hoặc nút "Thu hồi về kho" trong app.
+Mã hết hạn trong kho vẫn tự dọn như cũ. Mã đã bị phát trùng trước hôm nay: chưa rà dữ liệu thật.
+**Test (`audit-gd1c-webhook`):** 3 bài S06 của `mark-used` (đường đã bỏ) thay bằng 1 bài "gọi mark-used với vé nào cũng không đổi coupon"; thêm 4 bài "mã đã phát
+không tự về kho" (lịch, `tk`, người khác xin mã, phát mã mới + `huy`), cả 4 đỏ trên code cũ.
+**Triển khai:** chỉ `functions:lineBotWebhook,functions:lineBotUserSchedules`. Rollback: deploy lại hai hàm này từ a572339.
