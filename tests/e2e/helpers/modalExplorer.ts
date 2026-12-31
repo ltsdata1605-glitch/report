@@ -10,7 +10,8 @@ import { auditIcons, type IconAuditResult } from './iconAudit';
  * tối đa `doSau` tầng. Mỗi lượt bấm đều mở lại màn từ đầu bằng `veMan` + bấm lại đường đi, nên lượt trước không làm
  * bẩn lượt sau.
  */
-export const NUT_NGUY_HIEM = /xo[áa]|x[óo]a|delete|đăng xuất|logout|g[ửu]i|send|xuất|export|tải|download|upload|lưu|save|đồng bộ|sync|tự động|chạy|run|(^|\s)in(\s|$)|print|reset|khôi phục|đặt lại|làm mới|refresh|đăng nhập|login|google|chụp|camera|copy|sao chép|dán|paste|chia sẻ|share|duyệt|từ chối|nâng cấp|cài tiện ích|cài script|install|mở link|zalo|kích hoạt|dùng thử|bật|tắt|huỷ|hủy|thoát|đóng|close|quay lại|back|thu gọn|mở rộng|toàn màn|fullscreen|nhập file|chọn file|xác nhận|đồng ý|áp dụng|hoàn tất|cập nhật|nạp|^-$|tăng|giảm|^\d+$|^[<>]$/i;
+// "Đổi tài khoản": rời app sang trang đăng nhập Google thật, không mở lớp nổi nào; CI 2026-12-31 đỏ vì trang chuyển đi đúng lúc đang đo.
+export const NUT_NGUY_HIEM = /xo[áa]|x[óo]a|delete|đăng xuất|logout|g[ửu]i|send|xuất|export|tải|download|upload|lưu|save|đồng bộ|sync|tự động|chạy|run|(^|\s)in(\s|$)|print|reset|khôi phục|đặt lại|làm mới|refresh|đăng nhập|đổi tài khoản|login|google|chụp|camera|copy|sao chép|dán|paste|chia sẻ|share|duyệt|từ chối|nâng cấp|cài tiện ích|cài script|install|mở link|zalo|kích hoạt|dùng thử|bật|tắt|huỷ|hủy|thoát|đóng|close|quay lại|back|thu gọn|mở rộng|toàn màn|fullscreen|nhập file|chọn file|xác nhận|đồng ý|áp dụng|hoàn tất|cập nhật|nạp|^-$|tăng|giảm|^\d+$|^[<>]$/i;
 
 export type KetQuaModal = Record<string, IconAuditResult>;
 

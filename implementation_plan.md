@@ -10085,3 +10085,7 @@ gọi), tự chạy tiếp sau khi cập nhật userscript từ Report BI, hỏi
 `apple-tuong-thich`: vùng chạm của ô nhập đo theo `<label>` bọc nó. `check-thuong-top-feature` (bài 4 thẻ KPI): chờ thông báo "Đã nạp" tắt rồi mới bấm Top.
 
 **Thấy nhưng không sửa (ngoài 4 lỗi):** Báo cáo khai thác ở 390px, ô "Chiến giá" chữ chạm mép phải; nút tên nhân viên ở đó còn icon 14px.
+
+**Kết quả trên GitHub (a572339, đã vào `main` và lên GitHub Pages 2026-12-31):** `check.yml` trên `main`: e2e 124 đạt / 0 đỏ, e2e-webkit 32 đạt / 0 đỏ; test đơn vị
+còn 3 bài S06 `mark-used` (chờ chủ dự án). `design-audit.yml`: 3 đạt / 1 đỏ — bộ dò hộp thoại bấm "Đổi tài khoản" ở Bot LINE nên rời app sang trang đăng nhập
+Google giữa lúc đo. Đã thêm nút này vào `NUT_NGUY_HIEM` (cùng nhóm đăng nhập / đăng xuất); chạy lại trên máy 2/2 xanh, vẫn 11 lớp nổi ở điện thoại.
